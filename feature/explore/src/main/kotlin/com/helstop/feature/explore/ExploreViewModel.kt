@@ -16,6 +16,7 @@ import com.helstop.core.data.progression.ProgressionEngine
 import com.helstop.core.data.progression.ProgressionRepository
 import com.helstop.core.data.territory.TerritoryRepository
 import com.helstop.core.location.LocationRepository
+import com.helstop.core.location.LocationState
 import com.helstop.core.maps.JourneyTrail
 import com.helstop.core.maps.TerritoryOverlay
 import com.helstop.core.maps.TerritoryOverlayStatus
@@ -237,6 +238,7 @@ class ExploreViewModel @Inject constructor(
         when (action) {
             is ExploreEvent.SelectModeFilter -> areaFeed.selectMode(action.mode)
             is ExploreEvent.SelectStop -> selectStop(action.stopId)
+            is ExploreEvent.ViewportChanged -> areaFeed.onViewportChanged(action.viewport)
             ExploreEvent.RecenterMap -> controls.update { it.copy(recenterRequest = it.recenterRequest + 1) }
             ExploreEvent.Retry -> areaFeed.retry()
             ExploreEvent.DismissStartNotice -> controls.update { it.copy(startNotice = null) }
@@ -263,6 +265,12 @@ class ExploreViewModel @Inject constructor(
     fun onRequirePreciseLocation() = answerStart(ExploreNotice.PRECISE_LOCATION_NEEDED)
 
     fun onStartJourney() {
+        val location = areaFeed.area.value.location
+        // Recording a Journey requires real GPS inside the HSL Service Area (ADR-0004, ADR-0007).
+        if (location.state is LocationState.Fix && location.userPosition == null) {
+            answerStart(null)
+            return
+        }
         if (!locationRepository.hasPrecisePermission()) {
             onRequirePreciseLocation()
             return
@@ -319,10 +327,12 @@ private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiSt
     recenterRequest = controls.recenterRequest,
     territories = progressionState.territoryOverlays,
     activeJourneyTrail = ongoingJourney.toActiveJourneyTrail(),
-    currentTerritory = area.location.toCurrentTerritory(progressionState.progression),
+    currentTerritory = area.toCurrentTerritory(progressionState.progression),
     progression = progressionState.progression,
     stops = previousStops.updated(
         visibleItems = area.visibleItems,
+        userPosition = area.location.userPosition,
+        sortOrigin = area.location.userPosition ?: area.mapCenter,
         discoveryTimes = progressionState.discoveryTimes,
         passedStops = ongoingJourney?.passedStops().orEmpty(),
     ),
@@ -370,15 +380,17 @@ private fun VehicleTripStop.toKnownMapItem(): TransitMapItem {
     )
 }
 
-private fun ExploreLocation.toCurrentTerritory(progression: PlayerProgression): ExploreCurrentTerritory {
+private fun ExploreArea.toCurrentTerritory(progression: PlayerProgression): ExploreCurrentTerritory {
+    val territory = activeTerritory
     val progress = progression.territoryProgress.firstOrNull { it.territory.id == territory?.id }
     val claimCount = progress?.claimCount ?: territory?.claimDiscoveryCount ?: 0
+    val fallbackName = when {
+        viewport != null -> ExploreUiState.HslServiceAreaFallbackName
+        location.userPosition == null -> ExploreUiState.DefaultTerritoryName
+        else -> ExploreUiState.HslServiceAreaFallbackName
+    }
     return ExploreCurrentTerritory(
-        name = territory?.name ?: if (userPosition == null) {
-            ExploreUiState.DefaultTerritoryName
-        } else {
-            ExploreUiState.HslServiceAreaFallbackName
-        },
+        name = territory?.name ?: fallbackName,
         discoveredCount = (progress?.discoveredCount ?: 0).coerceAtMost(claimCount),
         milestoneCount = progress?.targetCount ?: territory?.targetDiscoveryCount ?: 0,
         claimCount = claimCount,

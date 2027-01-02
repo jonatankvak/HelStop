@@ -50,13 +50,13 @@ sealed interface ExploreStopsLine {
         val title: String
             get() {
                 val stops = if (count == 1) "1 stop" else "$count stops"
-                return if (isCityPreview) "$stops in central Helsinki" else "$stops nearby"
+                return "$stops in view"
             }
 
         /** Null when there is nothing to say about the stops. */
         val statusText: String?
             get() = when (freshness) {
-                StopsFreshness.CURRENT -> if (newCount > 0 && !isCityPreview) "$newCount new" else null
+                StopsFreshness.CURRENT -> if (newCount > 0) "$newCount new" else null
                 StopsFreshness.OFFLINE -> "Offline"
                 StopsFreshness.STILL_OFFLINE -> "Still offline"
             }
@@ -92,15 +92,15 @@ internal fun NearbyTransitUiState.toStopsLine(
     )
 
     NearbyTransitUiState.Empty -> ExploreStopsLine.Problem(
-        title = "No stops nearby",
-        text = "There are no HSL stops close to you.",
+        title = "No stops in view",
+        text = "There are no HSL stops in this area.",
         solution = ExploreStopsLine.Solution.TRY_AGAIN,
     )
 
     is NearbyTransitUiState.Content -> if (stops.isEmpty() && modeFilter != null) {
         ExploreStopsLine.Problem(
-            title = "No ${modeFilter.compactLabel.lowercase()} stops nearby",
-            text = "Other stops are close by.",
+            title = "No ${modeFilter.compactLabel.lowercase()} stops in view",
+            text = "Other stops are in view.",
             solution = ExploreStopsLine.Solution.SHOW_ALL_MODES,
         )
     } else {

@@ -1,6 +1,7 @@
 package com.helstop.core.maps
 
 import androidx.compose.runtime.Immutable
+import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.GroupedTransitLocation
 import com.helstop.core.model.Journey

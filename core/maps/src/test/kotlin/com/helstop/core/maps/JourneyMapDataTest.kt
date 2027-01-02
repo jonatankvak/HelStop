@@ -1,5 +1,6 @@
 package com.helstop.core.maps
 
+import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.Journey
 import com.helstop.core.model.JourneyPathPoint

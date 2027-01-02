@@ -4,13 +4,17 @@ import com.helstop.core.data.nearby.NearbyTransitRepository
 import com.helstop.core.data.territory.TerritoryRepository
 import com.helstop.core.location.LocationRepository
 import com.helstop.core.location.LocationState
+import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.HelsinkiCenter
-import com.helstop.core.model.NearbyTransitData
-import com.helstop.core.model.NearbyTransitItem
+import com.helstop.core.model.MapViewport
 import com.helstop.core.model.Territory
 import com.helstop.core.model.TransitMode
+import com.helstop.core.model.ViewportTransitData
+import com.helstop.core.model.ViewportTransitItem
 import com.helstop.core.model.distanceMetersTo
+import com.helstop.core.model.toBoundingBox
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,10 +32,14 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private const val SearchRadiusMeters = 800
+private const val InitialViewportRadiusMeters = 800.0
 private const val ReloadDistanceMeters = 100
+private const val ViewportReloadDistanceMeters = 50
+private const val ViewportSpanChangeThreshold = 0.10
 
-/** Where Explore is. [territory] is the one around the player, or around central Helsinki in **City Preview**. */
+private val InitialSearchBounds: GeoBounds = HelsinkiCenter.toBoundingBox(InitialViewportRadiusMeters)
+
+/** Where the player is. [territory] is around the player, or central Helsinki in **City Preview**. */
 internal data class ExploreLocation(
     val state: LocationState = LocationState.Locating,
     /** The player's position inside the **HSL Service Area**, or null in **City Preview**. */
@@ -40,52 +48,112 @@ internal data class ExploreLocation(
 )
 
 /**
- * Where Explore is, the **Transit Locations** loaded around it, and what the player picked from them.
- * Every change returns a new snapshot, so [ExploreAreaFeed] can apply it atomically.
+ * Player location, visible map viewport, the **Transit Locations** loaded for the viewport,
+ * and what the player picked from them. Every change returns a new snapshot so [ExploreAreaFeed]
+ * can apply it atomically.
  */
 internal data class ExploreArea(
     val location: ExploreLocation = ExploreLocation(),
+    val viewport: MapViewport? = null,
+    /** The **Territory** at the map center once a viewport is active, or null outside polygon boundaries. */
+    val mapTerritory: Territory? = null,
+    val isMapInServiceArea: Boolean = true,
     val nearbyTransitState: NearbyTransitUiState = NearbyTransitUiState.Loading,
     val modeFilter: TransitMode? = null,
     val selectedStopId: String? = null,
     val search: StopSearch = StopSearch(),
-    private val loadedItems: List<NearbyTransitItem> = emptyList(),
-    private val loadedAround: GeoPoint = HelsinkiCenter,
+    private val loadedItems: List<ViewportTransitItem> = emptyList(),
+    private val loadedBounds: GeoBounds = InitialSearchBounds,
 ) {
-    val visibleItems: List<NearbyTransitItem> =
+    val visibleItems: List<ViewportTransitItem> =
         if (modeFilter == null) loadedItems else loadedItems.filter { modeFilter in it.location.modes }
 
-    /** Follows the player, and searches again when they are far enough from the last search. */
+    /** The **Territory** shown in the HUD Territory Pill (tracks map center when the map is active). */
+    val activeTerritory: Territory?
+        get() = if (viewport != null) mapTerritory else location.territory
+
+    /** Reference point for sorting stops when no player GPS position is available. */
+    val mapCenter: GeoPoint
+        get() = viewport?.center ?: location.userPosition ?: HelsinkiCenter
+
+    /** Follows the player; before the map emits its own viewport, also anchors the initial bbox search. */
     fun movedTo(location: ExploreLocation): ExploreArea {
         val moved = copy(location = location)
+        if (viewport != null) return moved
+
         val center = location.userPosition ?: HelsinkiCenter
         val isAroundPlayer = location.userPosition != null
-        val movedMeters = center.distanceMetersTo(search.center)
+        val movedMeters = center.distanceMetersTo(search.bounds.center)
         // Let a running search finish during a fast ride, except when replacing the initial
         // HelsinkiCenter fallback with the player's first resolved GPS fix.
         val isFirstUserFix = isAroundPlayer && !search.isAroundPlayer
         val isShortMove = !isFirstUserFix &&
             location.state is LocationState.Fix &&
-            movedMeters < SearchRadiusMeters
+            movedMeters < InitialViewportRadiusMeters
 
         return when {
             movedMeters < ReloadDistanceMeters -> moved.copy(search = search.copy(isAroundPlayer = isAroundPlayer))
             isShortMove && search.isRunning -> moved
             else -> {
-                val searching = moved.copy(search = search.next(center, isAroundPlayer, forceRefresh = false))
+                val targetBounds = center.toBoundingBox(InitialViewportRadiusMeters)
+                val searching = moved.copy(
+                    search = search.next(
+                        bounds = targetBounds,
+                        isAroundPlayer = isAroundPlayer,
+                        isFromViewport = false,
+                        forceRefresh = false,
+                    ),
+                )
                 // Stops loaded close by are still nearby, so they stay visible while reloading.
-                if (center.distanceMetersTo(loadedAround) >= SearchRadiusMeters) searching.loading() else searching
+                if (center.distanceMetersTo(loadedBounds.center) >= InitialViewportRadiusMeters) {
+                    searching.loading()
+                } else {
+                    searching
+                }
             }
         }
     }
 
+    /** Updates the visible map viewport and map-center **Territory**, reloading stops when the view changed enough. */
+    fun viewportMovedTo(
+        viewport: MapViewport,
+        territory: Territory?,
+        inServiceArea: Boolean,
+    ): ExploreArea {
+        val updated = copy(
+            viewport = viewport,
+            mapTerritory = territory,
+            isMapInServiceArea = inServiceArea,
+        )
+        if (!shouldReloadViewport(search.bounds, viewport.bounds)) {
+            return updated.copy(search = search.copy(isFromViewport = true))
+        }
+        val searching = updated.copy(
+            search = search.next(
+                bounds = viewport.bounds,
+                isAroundPlayer = location.userPosition != null,
+                isFromViewport = true,
+                forceRefresh = false,
+            ),
+        )
+        return if (viewport.bounds.intersects(loadedBounds)) searching else searching.loading()
+    }
+
     fun retried(): ExploreArea {
-        val searching = copy(search = search.next(search.center, search.isAroundPlayer, forceRefresh = true))
+        val targetBounds = viewport?.bounds ?: search.bounds
+        val searching = copy(
+            search = search.next(
+                bounds = targetBounds,
+                isAroundPlayer = search.isAroundPlayer,
+                isFromViewport = viewport != null,
+                forceRefresh = true,
+            ),
+        )
         return if (nearbyTransitState is NearbyTransitUiState.Content) searching else searching.loading()
     }
 
     /** Applies the [result] of [finished], unless another search has replaced it. */
-    fun loaded(finished: StopSearch, result: Result<NearbyTransitData>): ExploreArea {
+    fun loaded(finished: StopSearch, result: Result<ViewportTransitData>): ExploreArea {
         if (finished.number != search.number) return this
         val idle = copy(search = search.copy(isRunning = false))
         val shown = nearbyTransitState as? NearbyTransitUiState.Content
@@ -102,7 +170,7 @@ internal data class ExploreArea(
             result.isSuccess -> idle.copy(
                 nearbyTransitState = newState,
                 loadedItems = result.getOrNull()?.items.orEmpty(),
-                loadedAround = finished.center,
+                loadedBounds = finished.bounds,
             ).withoutHiddenSelection()
 
             // The stops already shown are better than none.
@@ -129,22 +197,46 @@ internal data class ExploreArea(
         }
 }
 
-/** The last search for stops. Its [center] stays behind the player until they have moved far enough. */
+private fun shouldReloadViewport(previous: GeoBounds, next: GeoBounds): Boolean {
+    if (previous.center.distanceMetersTo(next.center) >= ViewportReloadDistanceMeters) return true
+    val latChange = relativeSpanChange(previous.latitudeSpan, next.latitudeSpan)
+    val lonChange = relativeSpanChange(previous.longitudeSpan, next.longitudeSpan)
+    return latChange >= ViewportSpanChangeThreshold || lonChange >= ViewportSpanChangeThreshold
+}
+
+private fun relativeSpanChange(previous: Double, next: Double): Double {
+    val baseline = previous.coerceAtLeast(1e-6)
+    return abs(next - previous) / baseline
+}
+
+/** The last viewport bbox search for stops. */
 internal data class StopSearch(
-    val center: GeoPoint = HelsinkiCenter,
+    val bounds: GeoBounds = InitialSearchBounds,
     val isAroundPlayer: Boolean = false,
+    val isFromViewport: Boolean = false,
     val forceRefresh: Boolean = false,
-    /** Tells searches apart, also when the player retries at the same place. */
+    /** Tells searches apart, also when the player retries at the same viewport. */
     val number: Int = 0,
     val isRunning: Boolean = true,
 ) {
-    fun next(center: GeoPoint, isAroundPlayer: Boolean, forceRefresh: Boolean) =
-        StopSearch(center, isAroundPlayer, forceRefresh, number = number + 1)
+    fun next(
+        bounds: GeoBounds,
+        isAroundPlayer: Boolean,
+        isFromViewport: Boolean,
+        forceRefresh: Boolean,
+    ) = StopSearch(
+        bounds = bounds,
+        isAroundPlayer = isAroundPlayer,
+        isFromViewport = isFromViewport,
+        forceRefresh = forceRefresh,
+        number = number + 1,
+    )
 }
 
 /**
- * Follows the player and keeps the stops around them loaded, or those around central Helsinki in **City Preview**.
- * The first search starts right away. Everything runs in [scope], and every function can be called from any thread.
+ * Tracks the player's real GPS location and the visible map viewport, keeping visible **Transit Locations**
+ * and the map-center **Territory** loaded. Everything runs in [scope], and every function can be called
+ * from any thread.
  */
 internal class ExploreAreaFeed(
     scope: CoroutineScope,
@@ -156,12 +248,15 @@ internal class ExploreAreaFeed(
 
     /**
      * Location is observed only while this is collected. The value stays current without a collector: it keeps the last
-     * location, and still gets loaded stops and the player's choices.
+     * location, viewport, loaded stops, and player choices.
      */
     val area: StateFlow<ExploreArea> = mutableArea.asStateFlow()
 
-    /** Says that [ExploreArea.search] may be new. Collecting [mutableArea] for that would keep location updates on. */
+    /** Signals that [ExploreArea.search] may be new; collecting [mutableArea] would keep location updates on. */
     private val searchChanges = Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }
+
+    /** Latest settled viewport emitted by the map. */
+    private val viewportChanges = Channel<MapViewport>(Channel.CONFLATED)
 
     init {
         scope.launch {
@@ -171,11 +266,20 @@ internal class ExploreAreaFeed(
                 .collectLatest { isCollected -> if (isCollected) followPlayer() }
         }
         scope.launch {
+            viewportChanges.receiveAsFlow()
+                .collectLatest(::applyViewport)
+        }
+        scope.launch {
             searchChanges.receiveAsFlow()
                 .map { mutableArea.value.search }
                 .distinctUntilChangedBy(StopSearch::number)
                 .collectLatest(::load)
         }
+    }
+
+    /** Called when `TransitMap` settles on a new visible rectangle and zoom level. */
+    fun onViewportChanged(viewport: MapViewport) {
+        viewportChanges.trySend(viewport)
     }
 
     /** Loads again without the cache. Stops already shown stay visible until the new ones arrive. */
@@ -207,6 +311,18 @@ internal class ExploreAreaFeed(
             .collect()
     }
 
+    private suspend fun applyViewport(viewport: MapViewport) {
+        val located = territoryRepository.locateInServiceArea(viewport.center)
+        mutableArea.update { area ->
+            area.viewportMovedTo(
+                viewport = viewport,
+                territory = located?.territory,
+                inServiceArea = located != null,
+            )
+        }
+        searchChanges.trySend(Unit)
+    }
+
     /** Resolves [state] once for everything Explore shows. */
     private suspend fun locate(state: LocationState): ExploreLocation {
         val player = (state as? LocationState.Fix)?.let { territoryRepository.locateInServiceArea(it.position) }
@@ -218,10 +334,8 @@ internal class ExploreAreaFeed(
     }
 
     private suspend fun load(search: StopSearch) {
-        val result = nearbyTransitRepository.getNearbyTransit(
-            latitude = search.center.latitude,
-            longitude = search.center.longitude,
-            radiusMeters = SearchRadiusMeters,
+        val result = nearbyTransitRepository.getTransitInBounds(
+            bounds = search.bounds,
             forceRefresh = search.forceRefresh,
         )
         mutableArea.update { it.loaded(search, result) }

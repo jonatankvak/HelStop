@@ -9,7 +9,10 @@ import com.helstop.core.data.diagnosticKind
 import com.helstop.core.database.cache.CachedNearbyTransitBucket
 import com.helstop.core.database.cache.NearbyTransitApiCache
 import com.helstop.core.database.cache.NearbyTransitCacheKey
+import com.helstop.core.database.cache.ViewportTransitApiCache
+import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.NearbyTransitData
+import com.helstop.core.model.ViewportTransitData
 import com.helstop.core.network.NetworkFailure
 import com.helstop.core.network.nearby.NearbyTransitRemoteSource
 import java.util.logging.Level
@@ -28,11 +31,20 @@ internal const val NEARBY_MAX_CACHED_BUCKETS: Int = 25
 class DefaultNearbyTransitRepository @Inject internal constructor(
     private val remoteSource: NearbyTransitRemoteSource,
     private val apiCache: NearbyTransitApiCache,
+    viewportApiCache: ViewportTransitApiCache,
     private val bundledAssetSource: BundledNearbyTransitAssetSource,
     private val clock: DeviceClock,
     private val diagnostics: Diagnostics,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) : NearbyTransitRepository {
+    private val viewportLoader = ViewportTransitLoader(
+        remoteSource = remoteSource,
+        viewportApiCache = viewportApiCache,
+        bundledAssetSource = bundledAssetSource,
+        clock = clock,
+        diagnostics = diagnostics,
+    )
+
     override suspend fun getNearbyTransit(
         latitude: Double,
         longitude: Double,
@@ -44,6 +56,13 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
 
         // Mapping rows and responses, Station Grouping, and measuring bundled stops all keep the processor busy.
         return withContext(dispatcher) { load(latitude, longitude, radiusMeters, forceRefresh) }
+    }
+
+    override suspend fun getTransitInBounds(
+        bounds: GeoBounds,
+        forceRefresh: Boolean,
+    ): Result<ViewportTransitData> = withContext(dispatcher) {
+        viewportLoader.loadInBounds(bounds, forceRefresh)
     }
 
     private suspend fun load(
@@ -143,7 +162,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
                     Result.success(bundled)
                 } else {
                     logProblem("failed", cause)
-                    Result.failure(error.toDataFailure())
+                    Result.failure(error.toNearbyTransitFailure())
                 }
             }
             allowsStaleCache && cachedBucket != null -> {
@@ -152,7 +171,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             }
             else -> {
                 logProblem("failed", cause)
-                Result.failure(error.toDataFailure())
+                Result.failure(error.toNearbyTransitFailure())
             }
         }
     }
@@ -217,7 +236,7 @@ private fun validateQuery(latitude: Double, longitude: Double, radiusMeters: Int
         else -> null
     }
 
-private fun NetworkFailure.toDataFailure(): NearbyTransitFailure = when (this) {
+internal fun NetworkFailure.toNearbyTransitFailure(): NearbyTransitFailure = when (this) {
     is NetworkFailure.Configuration -> NearbyTransitFailure.Configuration(this)
     is NetworkFailure.Transport -> NearbyTransitFailure.Connection(this)
     is NetworkFailure.Http -> when (statusCode) {

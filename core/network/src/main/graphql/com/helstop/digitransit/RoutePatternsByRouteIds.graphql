@@ -1,0 +1,38 @@
+query RoutePatternsByRouteIds($routeIds: [String!]) {
+  routes(ids: $routeIds) {
+    gtfsId
+    shortName
+    longName
+    mode
+    type
+    patterns {
+      code
+      directionId
+      headsign
+      patternGeometry {
+        length
+        points
+      }
+      stops {
+        gtfsId
+        name
+        lat
+        lon
+        locationType
+        routes {
+          mode
+        }
+        parentStation {
+          gtfsId
+          name
+          lat
+          lon
+          locationType
+          routes {
+            mode
+          }
+        }
+      }
+    }
+  }
+}

@@ -141,7 +141,11 @@ class ExploreScreenTest {
         val stop = sampleStop()
         setExploreScreen(
             stateWithStops(listOf(stop)).copy(
-                stops = ExploreStops(listOf(stop), discoveryTimes = mapOf(stop.location.id to 1_000L)),
+                stops = ExploreStops(
+                    visibleItems = listOf(stop),
+                    discoveryTimes = mapOf(stop.location.id to 1_000L),
+                    userPosition = NearSampleStopPosition,
+                ),
                 selectedStopId = stop.location.id,
             ),
         )
@@ -170,7 +174,7 @@ class ExploreScreenTest {
 
         openList()
 
-        composeRule.onNodeWithText("Nearby stops").assertIsDisplayed()
+        composeRule.onNodeWithText("Stops in view").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.GoalRow).assertIsNotDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.modeChip(TransitMode.TRAM)).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertIsDisplayed()
@@ -449,9 +453,9 @@ class ExploreScreenTest {
         val stop = sampleStop()
         setExploreScreen(stateWithStops(listOf(stop)).copy(userPosition = null))
 
-        composeRule.onNodeWithText("1 stop in central Helsinki").assertIsDisplayed()
+        composeRule.onNodeWithText("1 stop in view").assertIsDisplayed()
         openList()
-        composeRule.onNodeWithText("Stops in central Helsinki").assertIsDisplayed()
+        composeRule.onNodeWithText("Stops in view").assertIsDisplayed()
         composeRule.onNodeWithText("Metro · Tram").assertIsDisplayed()
     }
 
@@ -581,20 +585,30 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun territoryPill_hasCountsOnlyWhereThePlayerIs() {
+    fun territoryPill_showsCountsForMapCenterTerritoryOnceLocationResolves() {
         val territory = ExploreCurrentTerritory("Kallio", discoveredCount = 4, milestoneCount = 3, claimCount = 8)
         setExploreScreen(ExploreUiState(locationState = LocationState.Locating, currentTerritory = territory))
         composeRule.onNodeWithText("Finding you…").assertIsDisplayed()
         composeRule.onNodeWithText("Kallio").assertDoesNotExist()
         composeRule.onNodeWithText("4 / 8").assertDoesNotExist()
 
+        // Once initial location settles (even in City Preview), the Territory Pill tracks the map-center Territory.
         shownState = shownState.copy(locationState = LocationState.PermissionRequired)
         composeRule.onNodeWithText("Kallio").assertIsDisplayed()
+        composeRule.onNodeWithText("4 / 8").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Kallio, 4 of 8 stops, Milestone at 3").assertIsDisplayed()
+
+        // Outside Territory polygons, the pill shows the service area name without counts.
+        shownState = shownState.copy(
+            currentTerritory = ExploreCurrentTerritory(ExploreUiState.HslServiceAreaFallbackName),
+        )
+        composeRule.onNodeWithText(ExploreUiState.HslServiceAreaFallbackName).assertIsDisplayed()
         composeRule.onNodeWithText("4 / 8").assertDoesNotExist()
 
         shownState = shownState.copy(
             locationState = fixAt(HelsinkiTestCoordinates.Kallio),
             userPosition = HelsinkiTestCoordinates.Kallio,
+            currentTerritory = territory,
         )
         composeRule.onNodeWithText("Kallio").assertIsDisplayed()
         composeRule.onNodeWithText("4 / 8").assertIsDisplayed()
@@ -676,9 +690,9 @@ class ExploreScreenTest {
 
     private fun stateWithStops(stops: List<NearbyTransitItem>) = ExploreUiState(
         nearbyTransitState = NearbyTransitUiState.Content(),
-        stops = ExploreStops(stops),
-        userPosition = HelsinkiTestCoordinates.Kallio,
-        locationState = fixAt(HelsinkiTestCoordinates.Kallio),
+        stops = ExploreStops(stops, userPosition = NearSampleStopPosition),
+        userPosition = NearSampleStopPosition,
+        locationState = fixAt(NearSampleStopPosition),
     )
 
     private fun fixAt(position: GeoPoint) =
@@ -690,7 +704,14 @@ class ExploreScreenTest {
     private fun numberedStops(): List<NearbyTransitItem> = List(20) { index ->
         sampleStop().let {
             it.copy(
-                location = it.location.copy(id = "HSL:$index", name = "Stop $index"),
+                location = it.location.copy(
+                    id = "HSL:$index",
+                    name = "Stop $index",
+                    position = GeoPoint(
+                        latitude = NearSampleStopPosition.latitude + (index + 1) * 0.0005,
+                        longitude = NearSampleStopPosition.longitude,
+                    ),
+                ),
                 walkingDistanceMeters = 50 * (index + 1),
             )
         }
@@ -706,4 +727,9 @@ class ExploreScreenTest {
         ),
         walkingDistanceMeters = 120,
     )
+
+    private companion object {
+        /** 120 m south of [sampleStop], so computed distance matches `120 m`. */
+        val NearSampleStopPosition = GeoPoint(latitude = 60.17012, longitude = 24.9414)
+    }
 }

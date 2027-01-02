@@ -10,6 +10,8 @@ import com.helstop.core.data.ongoing.DefaultOngoingJourneyRepository
 import com.helstop.core.data.ongoing.OngoingJourneyRepository
 import com.helstop.core.data.progression.DefaultProgressionRepository
 import com.helstop.core.data.progression.ProgressionRepository
+import com.helstop.core.data.routes.DefaultRoutePatternRepository
+import com.helstop.core.data.routes.RoutePatternRepository
 import com.helstop.core.data.territory.DefaultTerritoryRepository
 import com.helstop.core.data.territory.TerritoryRepository
 import com.helstop.core.data.vehicles.DefaultLiveVehicleRepository
@@ -28,6 +30,12 @@ abstract class DataModule {
     abstract fun bindNearbyTransitRepository(
         implementation: DefaultNearbyTransitRepository,
     ): NearbyTransitRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRoutePatternRepository(
+        implementation: DefaultRoutePatternRepository,
+    ): RoutePatternRepository
 
     @Binds
     @Singleton

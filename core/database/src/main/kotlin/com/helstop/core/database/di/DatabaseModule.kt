@@ -6,6 +6,10 @@ import com.helstop.core.database.cache.NearbyTransitApiCache
 import com.helstop.core.database.cache.RoomApiCacheMetadataStore
 import com.helstop.core.database.cache.RoomModeStopCatalogApiCache
 import com.helstop.core.database.cache.RoomNearbyTransitApiCache
+import com.helstop.core.database.cache.RoomRoutePatternApiCache
+import com.helstop.core.database.cache.RoomViewportTransitApiCache
+import com.helstop.core.database.cache.RoutePatternApiCache
+import com.helstop.core.database.cache.ViewportTransitApiCache
 import com.helstop.core.database.journey.JourneyDurableStore
 import com.helstop.core.database.journey.RoomJourneyDurableStore
 import com.helstop.core.database.ongoing.OngoingJourneyStore
@@ -42,6 +46,18 @@ abstract class DatabaseModule {
     abstract fun bindNearbyTransitApiCache(
         implementation: RoomNearbyTransitApiCache,
     ): NearbyTransitApiCache
+
+    @Binds
+    @Singleton
+    abstract fun bindViewportTransitApiCache(
+        implementation: RoomViewportTransitApiCache,
+    ): ViewportTransitApiCache
+
+    @Binds
+    @Singleton
+    abstract fun bindRoutePatternApiCache(
+        implementation: RoomRoutePatternApiCache,
+    ): RoutePatternApiCache
 
     @Binds
     @Singleton

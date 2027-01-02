@@ -8,6 +8,11 @@ import com.helstop.core.database.cache.internal.ModeStopCatalogCacheEntity
 import com.helstop.core.database.cache.internal.NearbyTransitCacheBucketEntity
 import com.helstop.core.database.cache.internal.NearbyTransitCacheDao
 import com.helstop.core.database.cache.internal.NearbyTransitCacheItemEntity
+import com.helstop.core.database.cache.internal.RoutePatternCacheDao
+import com.helstop.core.database.cache.internal.RoutePatternCacheEntity
+import com.helstop.core.database.cache.internal.ViewportTransitCacheDao
+import com.helstop.core.database.cache.internal.ViewportTransitCacheItemEntity
+import com.helstop.core.database.cache.internal.ViewportTransitCacheTileEntity
 import com.helstop.core.database.journey.internal.JourneyDao
 import com.helstop.core.database.journey.internal.JourneyEntity
 import com.helstop.core.database.journey.internal.JourneyPathPointEntity
@@ -37,6 +42,9 @@ import com.helstop.core.database.ongoing.internal.OngoingJourneyTripEntity
         ModeStopCatalogCacheEntity::class,
         NearbyTransitCacheBucketEntity::class,
         NearbyTransitCacheItemEntity::class,
+        ViewportTransitCacheTileEntity::class,
+        ViewportTransitCacheItemEntity::class,
+        RoutePatternCacheEntity::class,
     ],
     version = HelStopRoomDatabase.VERSION,
     exportSchema = true,
@@ -52,9 +60,13 @@ internal abstract class HelStopRoomDatabase : RoomDatabase() {
 
     abstract fun nearbyTransitCacheDao(): NearbyTransitCacheDao
 
+    abstract fun viewportTransitCacheDao(): ViewportTransitCacheDao
+
+    abstract fun routePatternCacheDao(): RoutePatternCacheDao
+
     abstract fun apiCacheMetadataDao(): ApiCacheMetadataDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
     }
 }

@@ -7,6 +7,8 @@ import com.helstop.core.database.InMemoryDatabaseRule
 import com.helstop.core.database.cache.CachedNearbyTransitBucket
 import com.helstop.core.database.cache.NearbyTransitApiCache
 import com.helstop.core.database.cache.NearbyTransitCacheKey
+import com.helstop.core.database.cache.ViewportTransitApiCache
+import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.NearbyTransitItem
 import com.helstop.core.model.TransitLocation
@@ -16,6 +18,7 @@ import com.helstop.core.network.NetworkFailure
 import com.helstop.core.network.nearby.NearbyTransitRemoteSource
 import com.helstop.core.network.nearby.NetworkNearbyTransitData
 import com.helstop.core.network.nearby.NetworkNearbyTransitEntry
+import com.helstop.core.network.nearby.NetworkViewportTransitData
 import com.helstop.core.testing.fakes.FakeClock
 import com.helstop.core.testing.fakes.FakeDiagnostics
 import java.net.SocketTimeoutException
@@ -599,11 +602,13 @@ class DefaultNearbyTransitRepositoryTest {
         bundledAssetSource: BundledNearbyTransitAssetSource,
         clock: DeviceClock,
         apiCache: NearbyTransitApiCache = database.nearbyTransit,
+        viewportApiCache: ViewportTransitApiCache = database.viewportTransit,
         diagnostics: Diagnostics = FakeDiagnostics(),
         dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     ) = DefaultNearbyTransitRepository(
         remoteSource,
         apiCache,
+        viewportApiCache,
         bundledAssetSource,
         clock,
         diagnostics,
@@ -652,6 +657,9 @@ private class RecordingNearbyTransitRemoteSource(
         queries += RecordedNearbyQuery(latitude, longitude, radiusMeters)
         return handler(latitude, longitude, radiusMeters)
     }
+
+    override suspend fun getViewportTransit(bounds: GeoBounds): NetworkViewportTransitData =
+        NetworkViewportTransitData(emptyList())
 }
 
 private class FailingNearbyTransitRemoteSource(
@@ -662,4 +670,6 @@ private class FailingNearbyTransitRemoteSource(
         longitude: Double,
         radiusMeters: Int,
     ): NetworkNearbyTransitData = throw failure
+
+    override suspend fun getViewportTransit(bounds: GeoBounds): NetworkViewportTransitData = throw failure
 }

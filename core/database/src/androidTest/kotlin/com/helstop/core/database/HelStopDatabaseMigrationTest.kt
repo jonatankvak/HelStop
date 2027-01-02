@@ -7,8 +7,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.helstop.core.database.cache.CachedNearbyTransitBucket
+import com.helstop.core.database.cache.CachedRoutePattern
+import com.helstop.core.database.cache.CachedViewportTransitTile
 import com.helstop.core.database.cache.NearbyTransitCacheKey
 import com.helstop.core.database.cache.RoomNearbyTransitApiCache
+import com.helstop.core.database.cache.RoomRoutePatternApiCache
+import com.helstop.core.database.cache.RoomViewportTransitApiCache
+import com.helstop.core.database.cache.ViewportTransitTileKey
 import com.helstop.core.database.internal.HelStopRoomDatabase
 import com.helstop.core.database.internal.applyHelStopMigrationPolicy
 import com.helstop.core.database.journey.RoomJourneyDurableStore
@@ -18,9 +23,12 @@ import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.JourneyRide
 import com.helstop.core.model.JourneyRideVehicle
 import com.helstop.core.model.NearbyTransitItem
+import com.helstop.core.model.RoutePattern
+import com.helstop.core.model.RouteSummary
 import com.helstop.core.model.TransitLocation
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
+import com.helstop.core.model.ViewportTransitItem
 import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -136,6 +144,55 @@ class HelStopDatabaseMigrationTest {
             val bucket = CachedNearbyTransitBucket(key, fetchedAtEpochMillis = 3_000L, items = listOf(station))
             nearbyCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
             assertEquals(bucket, nearbyCache.getBucket(key, 0L, accessedAtEpochMillis = 4_000L))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun version5KeepsItsJourneysAndAddsViewportAndRoutePatternCaches() = runTest {
+        createVersion(5) { db ->
+            db.execSQL("INSERT INTO journeys VALUES ('v5-journey', 'Kept', 'LIVE_GPS', 1000, 2000)")
+        }
+
+        val database = openCurrentVersion()
+        try {
+            assertEquals("Kept", RoomJourneyDurableStore(database.journeyDao()).getJourneyById("v5-journey")?.title)
+
+            val tileKey = ViewportTransitTileKey(4011, 831)
+            val tile = CachedViewportTransitTile(
+                key = tileKey,
+                fetchedAtEpochMillis = 1_000L,
+                items = listOf(
+                    ViewportTransitItem(
+                        TransitLocation(
+                            "HSL:10",
+                            "Kamppi",
+                            GeoPoint(60.17, 24.94),
+                            TransitLocationKind.STATION,
+                            setOf(TransitMode.METRO),
+                        ),
+                    ),
+                ),
+            )
+            val viewportCache = RoomViewportTransitApiCache(database.viewportTransitCacheDao())
+            viewportCache.putTiles(listOf(tile), minFetchedAtEpochMillis = 0L, maxTiles = 64)
+            assertEquals(mapOf(tileKey to tile), viewportCache.getTiles(setOf(tileKey), 0L, 2_000L))
+
+            val pattern = CachedRoutePattern(
+                pattern = RoutePattern(
+                    code = "HSL:1007:0:01",
+                    route = RouteSummary("HSL:1007", "7", null, TransitMode.TRAM, 0),
+                    directionId = 0,
+                    headsign = "Meilahti",
+                    geometry = listOf(GeoPoint(60.17, 24.94)),
+                    stops = emptyList(),
+                ),
+                fetchedAtEpochMillis = 1_000L,
+            )
+            val routeCache = RoomRoutePatternApiCache(database.routePatternCacheDao())
+            routeCache.putPatterns(listOf(pattern), minFetchedAtEpochMillis = 0L, maxPatterns = 300)
+            assertEquals(pattern, routeCache.getPattern("HSL:1007:0:01", 0L, 2_000L))
         } finally {
             database.close()
         }

@@ -55,8 +55,8 @@ internal fun ExploreTopHud(
 ) {
     val shownLevel = rewardOverrides?.level ?: uiState.progression.level
     val shownTerritory = rewardOverrides?.territory ?: uiState.currentTerritory
-    val showTerritoryProgress = rewardOverrides?.territory != null || !uiState.isCityPreview
     val isFindingPlayer = rewardOverrides?.territory == null && uiState.isFindingPlayer
+    val showTerritoryProgress = rewardOverrides?.territory != null || !isFindingPlayer
 
     Column(
         modifier = modifier,

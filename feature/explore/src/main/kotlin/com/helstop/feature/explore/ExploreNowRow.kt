@@ -145,7 +145,7 @@ private fun SelectedStopRow(
     val mode = stop.item.location.modes.dominantTransitMode()
     val details = listOfNotNull(
         stop.modesText,
-        stop.distanceText.takeIf { showDistance },
+        stop.distanceText?.takeIf { showDistance },
         stop.discoveredAtEpochMillis?.let { "since ${dayAndMonthText(it)}" },
         "+10 XP".takeIf { isTextLarge && !stop.discovered },
     )

@@ -1,0 +1,38 @@
+query RoutePatternByCode($patternCode: String!) {
+  pattern(id: $patternCode) {
+    code
+    directionId
+    headsign
+    route {
+      gtfsId
+      shortName
+      longName
+      mode
+      type
+    }
+    patternGeometry {
+      length
+      points
+    }
+    stops {
+      gtfsId
+      name
+      lat
+      lon
+      locationType
+      routes {
+        mode
+      }
+      parentStation {
+        gtfsId
+        name
+        lat
+        lon
+        locationType
+        routes {
+          mode
+        }
+      }
+    }
+  }
+}

@@ -12,6 +12,7 @@ apollo {
         schemaFiles.from(
             "src/main/graphql/com/helstop/digitransit/schema.graphqls",
         )
+        mapScalarToKotlinString("Polyline")
         generateKotlinModels.set(true)
         generateAsInternal.set(true)
     }

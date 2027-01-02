@@ -5,9 +5,12 @@ import com.helstop.core.data.nearby.NearbyTransitRepository
 import com.helstop.core.data.territory.ServiceAreaPosition
 import com.helstop.core.data.territory.TerritoryRepository
 import com.helstop.core.location.LocationState
+import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.HelsinkiCenter
 import com.helstop.core.model.NearbyTransitData
+import com.helstop.core.model.ViewportTransitData
+import com.helstop.core.model.ViewportTransitItem
 import com.helstop.core.testing.fakes.FakeLocationRepository
 import com.helstop.core.testing.fakes.FakeNearbyTransitRepository
 import com.helstop.core.testing.fakes.FakeTerritoryRepository
@@ -103,8 +106,9 @@ class ExploreViewModelLocationTest {
         createExploreViewModel(repository, locationRepository = locationRepository)
         advanceUntilIdle()
 
-        val request = repository.requests.single()
-        assertEquals(HelsinkiCenter, GeoPoint(request.latitude, request.longitude))
+        val request = repository.viewportRequests.single()
+        assertEquals(HelsinkiCenter.latitude, request.bounds.center.latitude, 1e-6)
+        assertEquals(HelsinkiCenter.longitude, request.bounds.center.longitude, 1e-6)
         assertFalse(locationRepository.isObserved)
     }
 
@@ -124,12 +128,12 @@ class ExploreViewModelLocationTest {
         locationRepository.setState(fixAt(nearby))
         advanceUntilIdle()
         assertEquals(nearby, viewModel.uiState.value.userPosition)
-        assertEquals(1, repository.requests.size)
+        assertEquals(1, repository.viewportRequests.size)
 
         // Stops reload in the background.
         locationRepository.setState(fixAt(HelsinkiCenter.north(meters = 105)))
         advanceUntilIdle()
-        assertEquals(2, repository.requests.size)
+        assertEquals(2, repository.viewportRequests.size)
         assertTrue(states.all { it.nearbyTransitState is NearbyTransitUiState.Content })
         assertTrue(states.all { it.selectedStopId == "HSL:1000103" })
     }
@@ -273,5 +277,19 @@ private class SlowNearbyTransitRepository(private val delayMillis: Long) : Nearb
         finishedLoads++
         lastLoadedLatitude = latitude
         return Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems()))
+    }
+
+    override suspend fun getTransitInBounds(
+        bounds: GeoBounds,
+        forceRefresh: Boolean,
+    ): Result<ViewportTransitData> {
+        delay(delayMillis)
+        finishedLoads++
+        lastLoadedLatitude = bounds.center.latitude
+        return Result.success(
+            ViewportTransitData(
+                sampleCentralHelsinkiNearbyItems().map { ViewportTransitItem(it.location) },
+            ),
+        )
     }
 }
