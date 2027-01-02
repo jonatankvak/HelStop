@@ -103,6 +103,9 @@ Our craft language is **Street Tactile (Hybrid)**: clean, high-contrast urban HU
   - `surface` (`#FFFFFF`) fill, `1.5dp` `borderStrong` outline, crisp `3dp` bottom offset shadow (`borderStrong` at `100%` or `85%` alpha for poster crispness — no muddy large blur halos).
 - **Quiet In-Sheet / In-Screen Content**:
   - Inside the Explore Panel and Profile lists, do **not** nest bordered cards. Use full-width `HelStopListRow` items separated by `1dp` `hairline` (`#D4CFC4`) dividers so lists scan cleanly and stay calm.
+- **Sheet Navigation (`←` vs. `×`)**: Applies consistently across every sheet in the app:
+  - A borderless `×` (`inkPrimary`, `48dp` touch target) always returns directly to the resting/closed state (e.g., **Explore Panel** idle state, or dismissing a modal sheet). Full-height open lists may use a quiet green `Close` text action (`actionOnSoft`) in the same top-right slot.
+  - When a sheet drills into a child view inside the same sheet (such as **Station Launchpad** → **Line Focus**), show a borderless `←` (or `← <Parent>` label in `actionOnSoft`) on the left to step back one level inside the sheet (matching Android system Back), while keeping `×` on the right to exit all the way out. Single-level views omit `←`.
 - **Secondary Button**: `surface` fill, `1.5dp` ink border, `14dp` corners, and no lip, so it is calmer than a primary CTA. Two answers that must be equal, such as those about crash and problem reports, are both secondary buttons of the same size.
 - **Switch**: `action` track with a white thumb when on, `surfaceSubtle` track with an `inkSecondary` thumb when off, always with a `1.5dp` ink border. The whole row is the touch target, and the row says *On* or *Off*, so color is never the only sign.
 - **Confirmation Dialog**: only before something that cannot be undone. `surface`, `1.5dp` ink border, `24dp` corners, over a dimmed screen. The title asks the question, and the text says what will be lost. The safe choice comes first as the primary CTA, and the other is a secondary button below it. Both say what they do, never *OK* or *Yes*.
@@ -154,6 +157,15 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
     4. **Tram / Light Rail** (`#008552`)
     5. **Bus** (`#006CB5`)
     Rendered `25%` larger with a **double-ring hub halo** (white inner ring + `1.5dp` dark ink outer ring) so major interchanges visually anchor the Helsinki network.
+- **Transit Hierarchy Lines & Line Focus (`docs/adr/0007-unlocked-explore-lines-and-live-vehicles.md`)**:
+  - In the default `All` filter, **Metro**, **Commuter Rail**, Tram, Ferry (dashed on water), and trunk bus lines render as the crisp backbone in their HSL mode colors (`3–4dp` core). Local bus polylines remain hidden on `All` until street zoom (`>= 14.5`), when the `Bus` filter is active, or when a bus stop/vehicle is selected.
+  - In **Line Focus** (and future **Route Preview** itineraries), the focused route renders at bold `5.5dp` with `#FFFFFF` + `#14191F` casing, its stops stay prominent (discovered in mode color, undiscovered with `+10 XP` gold beacons), and unrelated lines and stops dim to `14–22%` opacity.
+  - When a player starts an **Ongoing Journey** from **Line Focus**, the focused route remains softly drawn (`65%` opacity, dashed) beneath the live `#D93829` trail as a **Guided Line**.
+- **Live Vehicles**:
+  - Rendered on a separate GeoJSON source from static route polylines so real-time ticks never re-parse line geometry.
+  - Individual vehicles appear as compact HSL mode-colored pills (`1.5dp` `#14191F` border) displaying the route short name (`7`, `M1`, `500`, `19`) with dark ink on bright modes (`Metro`, `Ferry`) and white ink on deep modes (`Tram`, `Bus`, `Rail`).
+  - Below zoom `13.6`, nearby vehicles group into native MapLibre cluster pills (`#14191F` fill, white outline, dominant mode dot + count); tapping a cluster zooms in to expand it.
+  - Area-wide live vehicle updates pause below zoom `12.5` with a quiet floating hint pill (*"Zoom in for live vehicles or tap a line"*), while **Line Focus** shows all vehicles on the selected route citywide.
 - **Journey Trails (Recorded Paths)**:
   - Explore shows only the path of the ongoing journey, with a `live` (`#D93829`) core line. Paths of accepted journeys are shown one at a time in Journey Details (§7.5), so they never pile up on the map. Trails are not discovered routes or segments, which are deferred by `docs/adr/0002-stops-only-v1-domain-model.md`.
   - In Journey Details (§7.5), each ride is drawn in its mode color, with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` core line (`LineCap.Round`, `LineJoin.Round`). Rides with an unknown mode, parts between rides, and journeys without saved rides use `undiscoveredPin`.
@@ -207,26 +219,35 @@ Sound effects are **off / deferred** for First Playable so HelStop remains polit
 Each screen in the First Playable loop carries a deliberate emotional energy level:
 
 ### 7.1 Explore (Default Screen — *Inviting & Alive*)
-- **Canvas**: Edge-to-edge OpenFreeMap `liberty` map with territory contrast, HSL-colored discovered pins, the ongoing journey's trail, hollow undiscovered rings, and gentle glint on nearby undiscovered targets.
+- **Canvas**: Edge-to-edge OpenFreeMap `liberty` map unlocked across the **HSL Service Area** (`docs/adr/0007-unlocked-explore-lines-and-live-vehicles.md`). Panning and zooming reloads **Transit Locations**, **Transit Hierarchy** lines, and **Live Vehicles** for the visible rectangle (`GeoBounds`).
 - **Top HUD** (respecting status bar insets):
   - Compact **Level & XP Pill** (`reward` Gold badge + `LV X` + mini progress bar + ink border; taps through to Profile).
-  - **Territory Pill**: the Territory's name, *3 / 8*, and a small progress bar. The bar fills up to the Territory Claim, and a mark on it shows the Milestone. In **City Preview** it has the name only, and while the app looks for the player it says *Finding you…*.
-  - Horizontally scrollable **HSL Mode Filter Chips** (`All`, `Metro`, `Tram`, `Bus`, `Rail`, `Ferry`) — inactive chips are crisp `surface` with ink border; active chip fills with that mode's HSL color + tactile lip. The map, the list, and the counts follow the filter.
-- **Recenter FAB**: Compact tactile square map button (`surface` fill, `1.5dp` ink border) that floats above the panel.
-- **Explore Panel**: one `surface` panel on the bottom bar (`24dp` top corners, `1.5dp` ink top border, chunky drag pill). It has three parts, always in this order, and cannot be hidden. After **Start**, the **Journey Strip** takes its place.
-  1. **Now row**: the one thing that matters now. It is the Suggested Challenge (progress ring, short text such as *Discover 8 stops*, Gold `+40 XP` pill), the selected stop, or a notice. After all challenges are complete, the Next Achievement takes the challenge's place in the same layout (*Claim Kallio & Sörnäinen*, `3/5`, Gold `+100 XP` pill). A title that does not fit wraps to a second line. With nothing left to suggest, the row goes away and the map gets its room.
-  2. **CTA**: full-width tactile **Tram Green (`#008552`)** button with `3dp` `#006B42` bottom lip and crisp `#14191F` outline. It says **Start journey**, unless a notice needs something else first.
-  3. **Stops line**: *12 stops nearby*, a *7 new* pill, and an arrow. A tap on it, or a swipe up, opens the list.
-- **Open list**: *Nearby stops* with **Close**, up to just below the filter chips. The CTA stays at the bottom.
-  - The nearest stop is first, whether it is discovered or not.
+  - **Territory Pill**: tracks the **Territory** at the center of the map—its name, *3 / 8*, and a small progress bar up to the **Territory Claim** with a mark for the **Territory Milestone**. While the app is still resolving initial location it says *Finding you…*.
+  - Horizontally scrollable **HSL Mode Filter Chips** (`All`, `Metro`, `Tram`, `Bus`, `Rail`, `Ferry`) — inactive chips are crisp `surface` with ink border; active chip fills with that mode's HSL color + tactile lip. Stops, **Transit Hierarchy** lines, **Live Vehicles**, and counts follow the filter.
+  - *(Future Option 2 reservation)*: Top HUD spacing leaves room for a compact destination *"Where to?"* trigger without reworking the sheet hierarchy.
+- **Recenter FAB**: Compact tactile square map button (`surface` fill, `1.5dp` ink border) that floats above the panel and snaps back to `userPosition` (in Helsinki) or central Helsinki (in **City Preview**).
+- **Explore Panel**: one `surface` panel on the bottom bar (`24dp` top corners, `1.5dp` ink top border, chunky drag pill). After **Start**, the **Journey Strip** takes its place while any active **Guided Line** stays softly drawn on the map.
+  1. **Idle state**:
+     - **Now row**: the **Suggested Challenge** (or **Next Achievement** once all challenges are done), or an active location/start notice.
+     - **CTA**: full-width tactile **Tram Green (`#008552`)** **Start journey** button (`surface` quiet button when outside the **HSL Service Area**).
+     - **Stops line**: *16 stops in view*, an *11 new* pill, and an arrow to expand the list of visible stops.
+  2. **Station Launchpad** (tap any **Transit Location** on the map or in the list):
+     - Header shows the stop/station name, modes, and discovery state (`+10 XP` pill or discovered badge + date) with a close button.
+     - Scrollable list of **one row per departing route and direction** (omitting terminus directions), ranked by highest undiscovered XP ahead: route badge, `→ Headsign`, *6 new stops ahead*, and a Gold `+60 XP` pill (or green *All found* pill).
+     - Tapping any direction row transitions into **Line Focus**. **Start journey** stays pinned at the bottom.
+  3. **Line Focus** (tap a direction row in **Station Launchpad**, a route polyline, or a **Live Vehicle** on the map):
+     - When entered from **Station Launchpad**, a quiet `← Kamppi` back action sits at the top-left to return to that station inside the same sheet (matching Android Back); when entered directly from a polyline or **Live Vehicle**, `←` is omitted. Borderless `×` on the right always returns directly to **Idle**.
+     - Header shows the route badge, `→ Headsign`, live vehicle count on the route, a `surface` `⇄ Flip` direction pill, and borderless `×`.
+     - **Projected reward strip**: Gold `+60 XP potential` pill plus soft chips for any **Territory** Milestone/Claim or **Challenge** this ride would complete (derived by `ProgressionEngine`).
+     - Scrollable ordered stop chain along the route showing discovered dots vs. undiscovered `+10 XP` stops.
+     - **CTA**: **Start journey · Guide Tram 7** (real-GPS-only inside the **HSL Service Area**; starts the **Ongoing Journey** and keeps the line as a soft **Guided Line**).
+- **Open list**: *Stops in view* with **Close**, up to just below the filter chips. The CTA stays at the bottom.
   - Full-width `HelStopListRow` stops with mode badge on the left and either a **Gold `+10 XP` pill** (undiscovered) or a **saturated mode check badge** (discovered) on the right.
-  - In **City Preview**, its title is *Stops in central Helsinki*, the stops nearest to the center come first, and rows have no distance, because that would not be the distance from the player.
-- **Selected stop**: a tap on a pin or a list row puts the stop in the Now row. Its pin grows, and the map moves so that the panel does not cover it.
-  - An undiscovered stop has a hollow mode badge and the Gold `+10 XP` pill. A discovered stop has a filled mode badge, a check badge, and the day it was discovered (*Tram · 120 m · since 29 Dec*).
-  - The close button, or a tap on the empty map, brings back what the row had before.
+  - Distances appear when the player is located inside the **HSL Service Area** and omitted in **City Preview**.
 - **Notices**: a message sits in the part of the panel that it affects, never over the map. Two messages at once each have their own place, so nothing stacks or waits.
-  - **Location and Start** use the Now row, and the CTA becomes the way out. There is always one big button, and it does what is needed next. The icon badge is `reward` when the player has to do something, and stone (`#EAE6DC`) when the notice only informs.
+  - **Location and Start** use the Now row (or compact inline banner above the CTA inside **Station Launchpad** / **Line Focus**), and the CTA becomes the way out. The icon badge is `reward` when the player has to do something, and stone (`#EAE6DC`) when the notice only informs.
   - **Stops** use the Stops line.
+- **Penpot reference**: The new Explore screens live on the **`Explore (v2 — Live Lines & Launchpad)`** page of `HelStop — Explore`; the earlier `Explore map` page is marked **Deprecated** for reference only.
 
 | Now row notice | Title | Text | CTA |
 |---|---|---|---|
@@ -254,12 +275,12 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Offline** takes the place of the *new* pill. With no stops to list, the line has no arrow and the panel does not open.
 - Notices never name the cause in technical words, such as an API key or a rate limit. When the internet is not the problem, the text of **Can't load stops** is *"Something went wrong on our side."*
 - **Large text**: above a font scale of `1.3`, the ring, badges, and icons in the Now row go away, and their numbers become text (*5 of 8 · +40 XP*). In the Stops line, the status and its action move below the title. The text is never shortened. At the top, the Level & XP Pill has only *LV 7* and its bar, so that the Territory Pill has room. The name of the Territory may still be shortened, but never its counts.
-- **Scope boundary**: No route planning, departure boards, or visible live vehicles.
+- **Scope boundary**: Destination route planning ("Fastest vs. Max XP"), turn-by-turn navigation, and departure boards remain deferred; **Line Focus** is structured on a reusable **Route Preview** layer so destination itineraries can plug in next.
 
 ### 7.2 Journey in Progress (*Calm & Glanceable*)
 - An ongoing live journey is shown on Explore, not on a separate screen (`docs/adr/0004-ride-based-journeys.md`). The map stays, and the **Journey Strip** takes the place of the Explore Panel.
 - **Journey Strip**: one full-width bar on top of the bottom bar, the same on Explore, Journeys, and Profile. It has a `1.5dp` ink top border and changes its content with the state of the journey. States never stack on top of each other.
-  - While riding, a `4.5dp` edge in the color of the transport mode runs along the top. It is `surfaceSubtle` when no ride is known. Strips that need the player are `rewardSoft` without an edge.
+  - It uses a crisp `surface` fill with a `1.5dp` ink top border (`rewardSoft` when it needs the player's input); the `44dp` route badge carries the transport mode color without a separate top stripe.
   - Collapsed, it is one row: a `44dp` route badge, a line with the pulsing `live` dot, vehicle, and elapsed time (`labelMedium`, `tnum`), and the next stop (`titleLarge`). The ride comes first and the timer stays small.
   - Its arrow expands it to a line with the stops passed and the next one, and a full-width **Finish journey**.
 - **Finish** follows the ride:

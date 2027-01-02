@@ -4,6 +4,8 @@ status: accepted
 
 # Ride-based journeys
 
+> [ADR-0007](0007-unlocked-explore-lines-and-live-vehicles.md) updates the Explore map to show **Transit Hierarchy** lines, **Live Vehicles**, **Station Launchpad**, **Line Focus**, and a soft **Guided Line** during an **Ongoing Journey**. All ride-matching, verification, offline, and real-GPS rules below remain unchanged.
+
 A live **Journey** is made of **Rides**: trips on real HSL vehicles that the app identifies by comparing the player's location with HSL's live vehicle positions. Each **Ride** supplies every **Stop** from its **Boarding Stop** to its **Exit Stop**, so the player only has to tap Start. This replaces the earlier plan in `JON-12` to detect **Stops** by GPS proximity.
 
 GPS proximity answers "which **Stops** did the phone come near?", which is the wrong question. It misses underground **Metro** **Stations**, can skip **Stops** at speed, and counts **Stops** the player only passed on foot or by car. Knowing the vehicle answers "what did the player ride?", and the vehicle's trip already lists its **Stops** in order. The decision was made in `JON-12` on 2026-12-23.
@@ -59,7 +61,7 @@ Locations that Android marks as fake are rejected, except in debug builds, where
 ## Consequences
 
 - Live **Journeys** depend on HSL's feed. When the feed is down for a whole **Ride**, that **Ride** is lost. `JON-55` confirmed that the feed is open under CC BY 4.0 and needs no login. HSL publishes no connection limit for it, and may limit heavy users. Nearby vehicles are therefore requested for a small area only, and a lost connection is retried every 30 seconds.
-- Live vehicle positions are used only behind the scenes. Showing vehicles on the map, route planning, and departure times remain out of scope.
+- Live vehicle positions power ride matching behind the scenes, and are also shown on the unlocked Explore map under the bandwidth and zoom guardrails defined in [ADR-0007](0007-unlocked-explore-lines-and-live-vehicles.md). Destination route planning ("Fastest vs. Max XP"), turn-by-turn navigation, and departure boards remain deferred.
 - Each **Ride** saves its **Transport Mode**, route, direction, **Boarding Stop**, and **Exit Stop**, except for what "Not sure" leaves open. Accepted **Journeys** are immutable, so details that are not saved now could never be used by later rewards. No current reward uses them.
 - **Journeys** accepted before this change have no **Rides** and stay valid.
 - Location history stays on the phone for now. Moving parts of this to a server is possible later, and then needs the player's consent (`docs/adr/0006-diagnostics-with-consent.md`). Asking the feed for nearby vehicles reveals roughly which area the player is in.

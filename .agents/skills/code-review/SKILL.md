@@ -1,13 +1,14 @@
 ---
 name: code-review
 description: >-
-  Conducts a structured, multi-pass Android/Kotlin/Compose code review tailored
-  to HelStop. Evaluates architecture against Android best practices and project
-  ADRs, bugs and concurrency/lifecycle hazards, Compose/MapLibre/runtime
-  performance, readability/consistency/reusability, security/accessibility
-  hygiene, and test coverage of important flows. Use when the user invokes
+  Conducts a structured, multi-pass review for HelStop covering both
+  Android/Kotlin/Compose code and UI/UX designs (Penpot screens and DESIGN.md).
+  Evaluates architecture against Android best practices and project ADRs, bugs
+  and concurrency/lifecycle hazards, Compose/MapLibre/runtime performance,
+  readability/consistency/reusability, test coverage, spec fidelity, and
+  design-system/UX consistency (visual + structural). Use when the user invokes
   /code-review or asks to review uncommitted changes, a branch, a PR, specific
-  files, or a module before pushing or merging.
+  files, a module, or new/updated Penpot designs before implementing or pushing.
 ---
 
 # HelStop Code Review
@@ -33,6 +34,10 @@ Identify what is being reviewed based on the user's request:
    issue, description, changed files).
 4. **Targeted files / module / full-codebase audit**: read the requested files
    or modules directly.
+5. **New or updated design (Penpot / `DESIGN.md`)**: inspect the target Penpot
+   page/boards (`penpot-api` tree + exported PNGs via `export_shape`) and any
+   `DESIGN.md` edits directly, focusing on Pass 7 (UI/UX & Design System
+   Review) and Pass 6 (Spec & Scope Fidelity) while skipping code-only passes.
 
 Always read full surrounding context of changed files (and key callers/tests) —
 never judge a diff hunk in isolation.
@@ -82,7 +87,8 @@ Read the reference files under `references/` that apply to the touched layers:
 | [correctness-and-bugs.md](./references/correctness-and-bugs.md) | Always |
 | [performance.md](./references/performance.md) | Any change touching Compose UI, `:core:maps`, Room/JSON parsing, coroutines/Flow, or location/animations |
 | [android-practices.md](./references/android-practices.md) | Any change to production Kotlin; also before calling something an Android best practice |
-| [readability-reusability-tests.md](./references/readability-reusability-tests.md) | Always |
+| [readability-reusability-tests.md](./references/readability-reusability-tests.md) | Always for code changes |
+| [design-and-ux.md](./references/design-and-ux.md) | Any new/updated Penpot design, `DESIGN.md`, `:core:designsystem`, `:core:maps`, `:feature:*` UI, or `:app` UI (`strip/`, `navigation/`) |
 
 ### Official Android CLI specialist skills (when installed)
 
@@ -108,7 +114,8 @@ android skills add jetpack-compose-performance && android skills add anr-audit-a
 
 ## Step 4: Execute isolated review passes
 
-Run these six passes distinctly — do not collapse them into a single skim:
+Run the applicable passes distinctly — do not collapse them into a single skim
+(for Penpot-only / design-only reviews, run Pass 6 and Pass 7):
 
 1. **Architecture, Domain & Platform Hygiene** — Android UDF/Clean Architecture
    alignment, module responsibilities, `ADR-0003` durability/cache tiers,
@@ -129,13 +136,22 @@ Run these six passes distinctly — do not collapse them into a single skim:
    actually cover happy paths, failure/fallback ladders, concurrency/edge cases,
    and state transitions without brittle mocks or weakened assertions.
 6. **Spec & Scope Fidelity** *(when a linked `JON-*` issue or spec exists)* —
-   Verify the diff independently against the originating ticket/spec:
+   Verify the diff or design independently against the originating ticket/spec:
    - Missing or partially implemented requirements / done-when criteria.
    - Scope creep: behavior not requested by the ticket or touching deferred
      features (`AGENTS.md`).
-   - Requirements implemented differently than specified.
+   - Requirements implemented or designed differently than specified.
    Quote the exact issue/spec line for every finding. Skip cleanly with *"No
    linked issue/spec"* when reviewing ad-hoc changes with no spec.
+7. **UI/UX & Design System Review** *(whenever Penpot boards, `DESIGN.md`,
+   `:core:designsystem`, `:core:maps`, `:feature:*` UI, or `:app` UI are
+   created or modified — see `references/design-and-ux.md`)* — Run both
+   structural checks (vector icons vs. text glyphs, component/variant reuse,
+   containment, token discipline) and multimodal visual inspection of rendered
+   PNGs (`export_shape` for Penpot, `android preview render` or device
+   screenshots for Compose) against `DESIGN.md`, NN/g mobile heuristics, and
+   Material 3 / WCAG 2.2 AA ergonomics (including `←` vs. `×` sheet navigation,
+   sibling screen parity, and spatial collisions).
 
 ### Optional parallel fan-out for large reviews
 
@@ -149,10 +165,11 @@ Step 5.
 
 Before writing the final report, challenge **every** candidate finding:
 
-1. **Verify in code**: Re-read the exact lines, callers, and related tests.
-   Confirm the issue is real and not already handled upstream, downstream, or by
-   a framework guarantee (for example, `remember(list)` uses structural
-   equality on `data class` elements).
+1. **Verify in code or rendered image**: Re-read the exact lines, callers, and
+   related tests (or inspect the exported PNG / Penpot node for Pass 7). Confirm
+   the issue is real and not already handled upstream, downstream, or by a
+   framework guarantee (for example, `remember(list)` uses structural equality
+   on `data class` elements).
 2. **Respect intentional milestone stubs**: Check KDoc, `AGENTS.md`, and
    `FIRST_PLAYABLE.md` before flagging unwired future hooks
    as bugs. Only flag them if they violate a current contract or break an

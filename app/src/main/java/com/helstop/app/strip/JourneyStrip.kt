@@ -1,15 +1,12 @@
 package com.helstop.app.strip
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -45,8 +42,6 @@ import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.badgeCode
 import com.helstop.core.model.TransitMode
 
-private val ModeEdgeHeight = 4.5.dp
-
 /**
  * The **Ongoing Journey** on top of the bottom bar (`DESIGN.md` §7.2), which handles the bottom inset. Its
  * content follows the state of the journey, and it scrolls when it does not fit.
@@ -72,15 +67,6 @@ internal fun JourneyStrip(
     ) {
         Column {
             HorizontalDivider(thickness = HelStopDimens.BorderStrong, color = colors.borderStrong)
-            if (!needsPlayer) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(ModeEdgeHeight)
-                        .background(status.mode?.let { colors.modeColors(it).fill } ?: colors.surfaceSubtle),
-                )
-                HorizontalDivider(thickness = HelStopDimens.BorderStrong, color = colors.borderStrong)
-            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -115,13 +101,6 @@ private fun JourneyStripUiState.contentPadding(): PaddingValues {
         },
     )
 }
-
-private val OngoingJourneyStatus.mode: TransitMode?
-    get() = when (this) {
-        is OngoingJourneyStatus.Riding -> mode
-        is OngoingJourneyStatus.GotOff -> mode
-        else -> null
-    }
 
 /** The same one for every state, so that TalkBack reads what has changed. */
 @Composable

@@ -47,8 +47,28 @@ One scheduled run of a route on one operating day, with all of its **Stops** in 
 _Avoid_: Departure, run, journey
 
 **City Preview**:
-Browsing the Explore map anchored to central Helsinki when the player is physically outside the **HSL Service Area** or has no device location fix.
+Browsing the unlocked Explore map starting from central Helsinki when the player is physically outside the **HSL Service Area** or has no device location fix. Players can pan anywhere across the **HSL Service Area** to inspect **Transit Locations**, transit lines, and **Live Vehicles**, while recording a **Journey** still requires real GPS inside the **HSL Service Area**.
 _Avoid_: Remote mode, remote exploration, exploring remotely
+
+**Transit Hierarchy**:
+The Explore map display order that keeps **Metro**, **Commuter Rail**, Tram, Ferry, and trunk bus lines visible at overview scale while revealing local bus lines only at street zoom, under the Bus filter, or on selection.
+_Avoid_: Line filter, clutter mode
+
+**Station Launchpad**:
+The list of transit routes and directions departing from a selected **Transit Location**, ranked by undiscovered XP ahead.
+_Avoid_: Stop picker, departure board, station sheet
+
+**Route Preview**:
+A projected path on the Explore map—either a single route in **Line Focus** or a planned multi-ride route in a future destination planner—showing its **Transit Locations** and estimated rewards.
+_Avoid_: Trip preview, itinerary overlay
+
+**Line Focus**:
+Inspecting a single transit route and direction on the Explore map as a **Route Preview**, spotlighting its full path, **Transit Locations**, **Live Vehicles**, and projected rewards before starting an **Ongoing Journey**.
+_Avoid_: Route detail, line view, selected route
+
+**Guided Line**:
+A route carried over from **Line Focus** as a soft visual guide underneath the live trail during an **Ongoing Journey**, without restricting which **Rides** count.
+_Avoid_: Active route, locked route, pinned line
 
 ### Exploration & Progression
 
