@@ -1,8 +1,10 @@
 package com.helstop.feature.explore
 
 import com.helstop.core.data.nearby.NearbyTransitFailure
+import com.helstop.core.data.nearby.NearbyTransitRepository
 import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
+import com.helstop.core.model.NearbyTransitData
 import com.helstop.core.model.TransitLocation
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
@@ -15,10 +17,13 @@ import com.helstop.core.testing.fakes.FakeNearbyTransitRepository
 import com.helstop.core.testing.fakes.FakeOngoingJourneyRepository
 import com.helstop.core.testing.fakes.FakeTerritoryRepository
 import com.helstop.core.testing.fixtures.HelsinkiTestCoordinates
+import com.helstop.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
 import com.helstop.core.testing.fixtures.sampleHelsinkiTerritories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -249,6 +254,53 @@ class ExploreViewportViewModelTest {
         advanceUntilIdle()
 
         assertTrue(states.any { it.nearbyTransitState is NearbyTransitUiState.Loading })
+        assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
+    }
+
+    @Test
+    fun panningOutsideHslWhileInFlightCancelsLoadAndIgnoresRetry() = runTest(testDispatcher) {
+        val slowRepository = object : NearbyTransitRepository {
+            var calls = 0
+
+            override suspend fun getNearbyTransit(
+                latitude: Double,
+                longitude: Double,
+                radiusMeters: Int,
+                forceRefresh: Boolean,
+            ): Result<NearbyTransitData> = Result.success(NearbyTransitData(emptyList()))
+
+            override suspend fun getTransitInBounds(
+                bounds: GeoBounds,
+                forceRefresh: Boolean,
+            ): Result<ViewportTransitData> {
+                calls++
+                delay(5_000L)
+                return Result.success(
+                    ViewportTransitData(sampleCentralHelsinkiNearbyItems().map { ViewportTransitItem(it.location) }),
+                )
+            }
+        }
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = slowRepository,
+            territoryRepository = FakeTerritoryRepository(sampleHelsinkiTerritories()),
+        )
+        collectUiStates(viewModel)
+        // Let the initial Helsinki load start, then pan outside HSL before it completes.
+        advanceTimeBy(1_000L)
+        assertEquals(1, slowRepository.calls)
+
+        val tampereBounds = HelsinkiTestCoordinates.OutsideHslServiceArea.toBoundingBox(radiusMeters = 1_000.0)
+        viewModel.onAction(ExploreEvent.ViewportChanged(tampereBounds, zoom = 13.0))
+        advanceUntilIdle()
+
+        assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
+        assertTrue(viewModel.uiState.value.stops.nearby.isEmpty())
+        assertEquals(ExploreUiState.OutsideHslAreaLabel, viewModel.uiState.value.currentTerritory.name)
+
+        // Tapping retry while panned outside the HSL Service Area does not query Digitransit.
+        viewModel.onAction(ExploreEvent.Retry)
+        advanceUntilIdle()
+        assertEquals(1, slowRepository.calls)
         assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
     }
 }

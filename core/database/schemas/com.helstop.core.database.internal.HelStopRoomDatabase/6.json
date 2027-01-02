@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "1f87c77b49e9ccbb916654b0e30f3e9d",
+    "identityHash": "89672e29f19ae7da82aab19ca8ecea8c",
     "entities": [
       {
         "tableName": "journeys",
@@ -1262,7 +1262,7 @@
       },
       {
         "tableName": "route_pattern_route_fetches",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`routeId` TEXT NOT NULL, `expectedPatternCount` INTEGER NOT NULL, `fetchedAtEpochMillis` INTEGER NOT NULL, `lastAccessedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`routeId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`routeId` TEXT NOT NULL, `expectedPatternCount` INTEGER NOT NULL, `fetchedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`routeId`))",
         "fields": [
           {
             "fieldPath": "routeId",
@@ -1279,12 +1279,6 @@
           {
             "fieldPath": "fetchedAtEpochMillis",
             "columnName": "fetchedAtEpochMillis",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "lastAccessedAtEpochMillis",
-            "columnName": "lastAccessedAtEpochMillis",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -1304,22 +1298,13 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_route_pattern_route_fetches_fetchedAtEpochMillis` ON `${TABLE_NAME}` (`fetchedAtEpochMillis`)"
-          },
-          {
-            "name": "index_route_pattern_route_fetches_lastAccessedAtEpochMillis",
-            "unique": false,
-            "columnNames": [
-              "lastAccessedAtEpochMillis"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_route_pattern_route_fetches_lastAccessedAtEpochMillis` ON `${TABLE_NAME}` (`lastAccessedAtEpochMillis`)"
           }
         ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1f87c77b49e9ccbb916654b0e30f3e9d')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '89672e29f19ae7da82aab19ca8ecea8c')"
     ]
   }
 }

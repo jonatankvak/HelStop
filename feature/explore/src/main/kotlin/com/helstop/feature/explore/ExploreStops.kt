@@ -39,7 +39,8 @@ data class ExploreStop(
  *
  * @param visibleItems the **Transit Locations** in the visible viewport after **Station Grouping** and mode filtering.
  * @param userPosition the player's position inside the **HSL Service Area**, or null in **City Preview**.
- * @param sortOrigin where distances are ordered from (the player when located, or the map center in **City Preview**).
+ * @param sortOrigin where visible stops are ordered from (active map center, or the player/Helsinki anchor before a
+ *   viewport arrives).
  * @param discoveryTimes see [toDiscoveryTimes].
  * @param passedStops the stops of the **Ongoing Journey**. The map lights them up before they become **Discoveries**.
  */

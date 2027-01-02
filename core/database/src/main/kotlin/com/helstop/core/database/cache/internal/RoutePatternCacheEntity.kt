@@ -36,12 +36,10 @@ internal data class RoutePatternCacheEntity(
     tableName = "route_pattern_route_fetches",
     indices = [
         Index(value = ["fetchedAtEpochMillis"]),
-        Index(value = ["lastAccessedAtEpochMillis"]),
     ],
 )
 internal data class RoutePatternRouteFetchEntity(
     @PrimaryKey val routeId: String,
     val expectedPatternCount: Int,
     val fetchedAtEpochMillis: Long,
-    val lastAccessedAtEpochMillis: Long,
 )

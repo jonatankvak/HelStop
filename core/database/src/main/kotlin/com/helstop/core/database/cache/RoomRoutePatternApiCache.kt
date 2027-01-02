@@ -78,7 +78,6 @@ class RoomRoutePatternApiCache @Inject internal constructor(
                 routeId = routeId,
                 expectedPatternCount = countsByRoute[routeId] ?: 0,
                 fetchedAtEpochMillis = fetchedAtEpochMillis,
-                lastAccessedAtEpochMillis = fetchedAtEpochMillis,
             )
         }
         routePatternCacheDao.saveAndPrune(

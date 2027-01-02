@@ -72,7 +72,7 @@ internal data class ExploreArea(
     val activeTerritory: Territory?
         get() = if (viewport != null) mapTerritory else location.territory
 
-    /** Reference point for sorting stops when no player GPS position is available. */
+    /** Visual center of the active map viewport, or the player/Helsinki anchor before the map reports one. */
     val mapCenter: GeoPoint
         get() = viewport?.center ?: location.userPosition ?: HelsinkiCenter
 
@@ -131,10 +131,9 @@ internal data class ExploreArea(
                 nearbyTransitState = NearbyTransitUiState.Empty,
                 loadedItems = emptyList(),
                 selectedStopId = null,
-                search = search.copy(
+                search = search.cancelled(
                     bounds = viewport.bounds,
-                    isFromViewport = true,
-                    isRunning = false,
+                    isAroundPlayer = location.userPosition != null,
                 ),
             )
             hasCurrentStops && !shouldReloadViewport(search.bounds, viewport.bounds) ->
@@ -154,6 +153,7 @@ internal data class ExploreArea(
     }
 
     fun retried(): ExploreArea {
+        if (viewport != null && !isMapInServiceArea) return this
         val targetBounds = viewport?.bounds ?: search.bounds
         val searching = copy(
             search = search.next(
@@ -244,6 +244,19 @@ internal data class StopSearch(
         isFromViewport = isFromViewport,
         forceRefresh = forceRefresh,
         number = number + 1,
+    )
+
+    /** Advances [number] so `collectLatest` cancels any in-flight load without starting a new one. */
+    fun cancelled(
+        bounds: GeoBounds,
+        isAroundPlayer: Boolean,
+    ) = StopSearch(
+        bounds = bounds,
+        isAroundPlayer = isAroundPlayer,
+        isFromViewport = true,
+        forceRefresh = false,
+        number = number + 1,
+        isRunning = false,
     )
 }
 
@@ -348,6 +361,7 @@ internal class ExploreAreaFeed(
     }
 
     private suspend fun load(search: StopSearch) {
+        if (!search.isRunning) return
         val result = nearbyTransitRepository.getTransitInBounds(
             bounds = search.bounds,
             forceRefresh = search.forceRefresh,

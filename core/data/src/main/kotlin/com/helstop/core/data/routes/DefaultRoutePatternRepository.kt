@@ -73,9 +73,9 @@ class DefaultRoutePatternRepository @Inject internal constructor(
         val missingRouteIds = routeIds - freshByRoute.keys
         if (missingRouteIds.isEmpty()) {
             return Result.success(
-                freshByRoute.mapValues { (_, route) ->
-                    route.patterns.map(CachedRoutePattern::pattern)
-                },
+                freshByRoute
+                    .mapValues { (_, route) -> route.patterns.map(CachedRoutePattern::pattern) }
+                    .filterValues(List<RoutePattern>::isNotEmpty),
             )
         }
 
@@ -89,7 +89,10 @@ class DefaultRoutePatternRepository @Inject internal constructor(
                 minFetchedAtEpochMillis = writeTime - ROUTE_PATTERN_STALE_TTL_MILLIS,
             )
             val merged = buildMap<String, List<RoutePattern>> {
-                freshByRoute.forEach { (id, route) -> put(id, route.patterns.map(CachedRoutePattern::pattern)) }
+                freshByRoute.forEach { (id, route) ->
+                    val list = route.patterns.map(CachedRoutePattern::pattern)
+                    if (list.isNotEmpty()) put(id, list)
+                }
                 fetched.groupBy { it.route.id }.forEach { (id, list) -> put(id, list) }
             }
             Result.success(merged)
