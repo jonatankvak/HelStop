@@ -1,0 +1,44 @@
+query ViewportStops(
+  $minLat: Float!
+  $minLon: Float!
+  $maxLat: Float!
+  $maxLon: Float!
+) {
+  stopsByBbox(
+    minLat: $minLat
+    minLon: $minLon
+    maxLat: $maxLat
+    maxLon: $maxLon
+  ) {
+    gtfsId
+    name
+    lat
+    lon
+    locationType
+    routes {
+      mode
+    }
+    patterns {
+      code
+      directionId
+      headsign
+      route {
+        gtfsId
+        shortName
+        longName
+        mode
+        type
+      }
+    }
+    parentStation {
+      gtfsId
+      name
+      lat
+      lon
+      locationType
+      routes {
+        mode
+      }
+    }
+  }
+}

@@ -11,4 +11,7 @@ internal interface ApiCacheMetadataDao {
 
     @Query("SELECT MAX(fetchedAtEpochMillis) FROM nearby_transit_cache_buckets")
     fun observeLatestNearbyTransitFetchedAt(): Flow<Long?>
+
+    @Query("SELECT MAX(fetchedAtEpochMillis) FROM viewport_transit_cache_tiles")
+    fun observeLatestViewportTransitFetchedAt(): Flow<Long?>
 }

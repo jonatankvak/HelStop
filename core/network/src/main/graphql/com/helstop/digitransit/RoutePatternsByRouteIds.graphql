@@ -1,0 +1,8 @@
+query RoutePatternsByRouteIds($routeIds: [String!]) {
+  routes(ids: $routeIds) {
+    ...RouteSummaryFields
+    patterns {
+      ...PatternDetailFields
+    }
+  }
+}

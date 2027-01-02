@@ -5,6 +5,8 @@ import androidx.room.Room
 import com.helstop.core.database.cache.internal.ApiCacheMetadataDao
 import com.helstop.core.database.cache.internal.ModeStopCatalogCacheDao
 import com.helstop.core.database.cache.internal.NearbyTransitCacheDao
+import com.helstop.core.database.cache.internal.RoutePatternCacheDao
+import com.helstop.core.database.cache.internal.ViewportTransitCacheDao
 import com.helstop.core.database.di.DatabaseAllowDestructiveMigration
 import com.helstop.core.database.internal.HelStopRoomDatabase
 import com.helstop.core.database.internal.applyHelStopMigrationPolicy
@@ -37,6 +39,10 @@ class HelStopDatabaseProvider @Inject constructor(
     internal fun modeStopCatalogCacheDao(): ModeStopCatalogCacheDao = room.modeStopCatalogCacheDao()
 
     internal fun nearbyTransitCacheDao(): NearbyTransitCacheDao = room.nearbyTransitCacheDao()
+
+    internal fun viewportTransitCacheDao(): ViewportTransitCacheDao = room.viewportTransitCacheDao()
+
+    internal fun routePatternCacheDao(): RoutePatternCacheDao = room.routePatternCacheDao()
 
     internal fun apiCacheMetadataDao(): ApiCacheMetadataDao = room.apiCacheMetadataDao()
 

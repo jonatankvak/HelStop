@@ -1,0 +1,8 @@
+query RoutePatternByCode($patternCode: String!) {
+  pattern(id: $patternCode) {
+    ...PatternDetailFields
+    route {
+      ...RouteSummaryFields
+    }
+  }
+}

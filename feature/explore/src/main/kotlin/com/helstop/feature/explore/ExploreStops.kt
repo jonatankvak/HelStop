@@ -3,21 +3,26 @@ package com.helstop.feature.explore
 import androidx.compose.runtime.Immutable
 import com.helstop.core.designsystem.compactLabel
 import com.helstop.core.maps.TransitMapItem
+import com.helstop.core.model.GeoPoint
+import com.helstop.core.model.HelsinkiCenter
 import com.helstop.core.model.NearbyTransitItem
 import com.helstop.core.model.PlayerProgression
 import com.helstop.core.model.TransitLocation
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.VehicleTripStop
+import com.helstop.core.model.ViewportTransitItem
+import com.helstop.core.model.distanceMetersTo
 
-/** A nearby **Transit Location**, and since when the player has its **Discovery**. */
+/** A visible **Transit Location** in Explore, its optional distance from the player, and its **Discovery** status. */
 @Immutable
 data class ExploreStop(
-    val item: NearbyTransitItem,
+    val item: ViewportTransitItem,
+    val distanceMeters: Int? = null,
     val discoveredAtEpochMillis: Long? = null,
 ) {
     val discovered: Boolean get() = discoveredAtEpochMillis != null
 
-    val distanceText: String get() = "${item.walkingDistanceMeters} m"
+    val distanceText: String? get() = distanceMeters?.let { "$it m" }
 
     val modesText: String
         get() = item.location.modes.joinToString(" · ") { it.compactLabel }.ifEmpty {
@@ -32,32 +37,76 @@ data class ExploreStop(
  * The only place that decides the **Discovery** status Explore shows. The **Explore Panel** and the map both read
  * it.
  *
- * @param visibleItems the nearby **Transit Locations** after **Station Grouping** and mode filtering.
+ * @param visibleItems the **Transit Locations** in the visible viewport after **Station Grouping** and mode filtering.
+ * @param userPosition the player's position inside the **HSL Service Area**, or null in **City Preview**.
+ * @param sortOrigin where visible stops are ordered from (active map center, or the player/Helsinki anchor before a
+ *   viewport arrives).
  * @param discoveryTimes see [toDiscoveryTimes].
  * @param passedStops the stops of the **Ongoing Journey**. The map lights them up before they become **Discoveries**.
  */
 @Immutable
 data class ExploreStops(
-    private val visibleItems: List<NearbyTransitItem> = emptyList(),
+    private val visibleItems: List<ViewportTransitItem> = emptyList(),
+    private val userPosition: GeoPoint? = null,
+    private val sortOrigin: GeoPoint = HelsinkiCenter,
     private val discoveryTimes: Map<String, Long> = emptyMap(),
     private val passedStops: List<VehicleTripStop> = emptyList(),
 ) {
-    val nearby: List<ExploreStop> = visibleItems.map { item ->
-        ExploreStop(item, discoveredAtEpochMillis = discoveryTimes[item.location.id])
-    }
+    constructor(
+        visibleItems: List<NearbyTransitItem>,
+        discoveryTimes: Map<String, Long> = emptyMap(),
+        passedStops: List<VehicleTripStop> = emptyList(),
+        userPosition: GeoPoint? = null,
+    ) : this(
+        visibleItems = visibleItems.map { ViewportTransitItem(location = it.location) },
+        userPosition = userPosition,
+        sortOrigin = userPosition ?: HelsinkiCenter,
+        discoveryTimes = discoveryTimes,
+        passedStops = passedStops,
+    )
+
+    val nearby: List<ExploreStop> = visibleItems
+        .sortedWith(
+            compareBy<ViewportTransitItem>(
+                { sortOrigin.distanceMetersTo(it.location.position) },
+                { it.location.name },
+                { it.location.id },
+            ),
+        )
+        .map { item ->
+            ExploreStop(
+                item = item,
+                distanceMeters = userPosition?.distanceMetersTo(item.location.position),
+                discoveredAtEpochMillis = discoveryTimes[item.location.id],
+            )
+        }
 
     val mapItems: List<TransitMapItem> = buildMapItems()
 
     /** Returns this same instance when nothing changed, so Compose can skip the list and the map. */
     internal fun updated(
-        visibleItems: List<NearbyTransitItem>,
+        visibleItems: List<ViewportTransitItem>,
+        userPosition: GeoPoint?,
+        sortOrigin: GeoPoint,
         discoveryTimes: Map<String, Long>,
         passedStops: List<VehicleTripStop>,
     ): ExploreStops {
         val isUnchanged = this.visibleItems == visibleItems &&
+            this.userPosition == userPosition &&
+            this.sortOrigin == sortOrigin &&
             this.discoveryTimes == discoveryTimes &&
             this.passedStops == passedStops
-        return if (isUnchanged) this else ExploreStops(visibleItems, discoveryTimes, passedStops)
+        return if (isUnchanged) {
+            this
+        } else {
+            ExploreStops(
+                visibleItems = visibleItems,
+                userPosition = userPosition,
+                sortOrigin = sortOrigin,
+                discoveryTimes = discoveryTimes,
+                passedStops = passedStops,
+            )
+        }
     }
 
     private fun buildMapItems(): List<TransitMapItem> {

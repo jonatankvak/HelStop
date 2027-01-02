@@ -1,35 +1,35 @@
 package com.helstop.feature.explore
 
 import com.helstop.core.data.nearby.NearbyTransitFailure
-import com.helstop.core.model.NearbyTransitData
+import com.helstop.core.model.ViewportTransitData
 
 sealed interface NearbyTransitUiState {
     data object Loading : NearbyTransitUiState
 
+    /** The stops are on [ExploreUiState.stops]; this tells how current they are. */
     data class Content(
         val freshness: StopsFreshness = StopsFreshness.CURRENT,
     ) : NearbyTransitUiState
 
     data object Empty : NearbyTransitUiState
 
-    /** There are no stops to show, not even saved ones. */
+    /**
+     * @property isInternetProblem true when the phone could not reach the server; false for every other failure.
+     */
     data class Error(
-        /** True when the player can do something about it. */
         val isInternetProblem: Boolean,
     ) : NearbyTransitUiState
 }
 
 enum class StopsFreshness {
     CURRENT,
-
-    /** Saved earlier, because the newest ones could not be loaded. */
     OFFLINE,
 
-    /** The player asked for a refresh, and it did not work. */
+    /** The player asked to refresh while offline, and it still could not reach the server. */
     STILL_OFFLINE,
 }
 
-internal fun Result<NearbyTransitData>.toNearbyTransitUiState(): NearbyTransitUiState = fold(
+internal fun Result<ViewportTransitData>.toNearbyTransitUiState(): NearbyTransitUiState = fold(
     onSuccess = { data ->
         when {
             data.items.isEmpty() -> NearbyTransitUiState.Empty

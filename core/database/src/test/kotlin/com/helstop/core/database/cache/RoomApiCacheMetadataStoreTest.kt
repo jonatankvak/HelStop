@@ -34,6 +34,9 @@ class RoomApiCacheMetadataStoreTest {
         cacheNearby(radiusMeters = 400, fetchedAt = 3_000L)
         cacheNearby(radiusMeters = 800, fetchedAt = 4_000L)
         assertEquals(ApiCacheTimestamps(2_000L, 4_000L), timestamps())
+
+        cacheViewport(fetchedAt = 5_000L)
+        assertEquals(ApiCacheTimestamps(2_000L, 5_000L), timestamps())
     }
 
     @Test
@@ -65,6 +68,7 @@ class RoomApiCacheMetadataStoreTest {
         cacheEverything()
         breakCatalogCache()
         breakNearbyCache()
+        breakViewportCache()
 
         val failure = runCatching { timestamps() }.exceptionOrNull()
 
@@ -83,6 +87,21 @@ class RoomApiCacheMetadataStoreTest {
 
     private suspend fun breakNearbyCache() =
         database.execute("ALTER TABLE nearby_transit_cache_buckets RENAME COLUMN fetchedAtEpochMillis TO gone")
+
+    private suspend fun breakViewportCache() =
+        database.execute("ALTER TABLE viewport_transit_cache_tiles RENAME COLUMN fetchedAtEpochMillis TO gone")
+
+    private suspend fun cacheViewport(fetchedAt: Long) = database.viewportTransit.putTiles(
+        tiles = listOf(
+            CachedViewportTransitTile(
+                key = ViewportTransitTileKey(4011, 831),
+                fetchedAtEpochMillis = fetchedAt,
+                items = emptyList(),
+            ),
+        ),
+        minFetchedAtEpochMillis = Long.MIN_VALUE,
+        maxTiles = 64,
+    )
 
     private suspend fun cacheCatalog(mode: TrackedMode, updatedAt: Long) = catalogs.replaceModeStopCatalog(
         ModeStopCatalog(

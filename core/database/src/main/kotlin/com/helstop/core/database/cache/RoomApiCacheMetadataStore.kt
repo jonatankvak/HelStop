@@ -21,14 +21,23 @@ class RoomApiCacheMetadataStore @Inject internal constructor(
             .isolateSqlFailure("mode stop catalog cache")
         val nearbyFlow = apiCacheMetadataDao.observeLatestNearbyTransitFetchedAt()
             .isolateSqlFailure("nearby transit cache")
+        val viewportFlow = apiCacheMetadataDao.observeLatestViewportTransitFetchedAt()
+            .isolateSqlFailure("viewport transit cache")
 
-        return combine(catalogFlow, nearbyFlow) { catalogOutcome, nearbyOutcome ->
-            if (catalogOutcome is QueryOutcome.Failed && nearbyOutcome is QueryOutcome.Failed) {
+        return combine(catalogFlow, nearbyFlow, viewportFlow) { catalogOutcome, nearbyOutcome, viewportOutcome ->
+            val allFailed = catalogOutcome is QueryOutcome.Failed &&
+                nearbyOutcome is QueryOutcome.Failed &&
+                viewportOutcome is QueryOutcome.Failed
+            if (allFailed) {
                 throw catalogOutcome.error
             }
+            val latestStopsFetchedAt = listOfNotNull(
+                nearbyOutcome.timestampOrNull()?.takeIf { it > 0L },
+                viewportOutcome.timestampOrNull()?.takeIf { it > 0L },
+            ).maxOrNull()
             ApiCacheTimestamps(
                 modeStopCatalogUpdatedAtEpochMillis = catalogOutcome.timestampOrNull()?.takeIf { it > 0L },
-                nearbyTransitFetchedAtEpochMillis = nearbyOutcome.timestampOrNull()?.takeIf { it > 0L },
+                nearbyTransitFetchedAtEpochMillis = latestStopsFetchedAt,
             )
         }.distinctUntilChanged()
     }

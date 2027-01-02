@@ -8,6 +8,8 @@ import com.helstop.core.network.catalog.ApolloModeStopCatalogRemoteSource
 import com.helstop.core.network.catalog.ModeStopCatalogRemoteSource
 import com.helstop.core.network.nearby.ApolloNearbyTransitRemoteSource
 import com.helstop.core.network.nearby.NearbyTransitRemoteSource
+import com.helstop.core.network.routes.ApolloRoutePatternRemoteSource
+import com.helstop.core.network.routes.RoutePatternRemoteSource
 import com.helstop.core.network.vehicles.ApolloVehicleTripRemoteSource
 import com.helstop.core.network.vehicles.LiveVehicleRemoteSource
 import com.helstop.core.network.vehicles.MqttLiveVehicleRemoteSource
@@ -28,6 +30,11 @@ abstract class NetworkBindings {
     abstract fun bindNearbyTransitRemoteSource(
         implementation: ApolloNearbyTransitRemoteSource,
     ): NearbyTransitRemoteSource
+
+    @Binds
+    abstract fun bindRoutePatternRemoteSource(
+        implementation: ApolloRoutePatternRemoteSource,
+    ): RoutePatternRemoteSource
 
     @Binds
     abstract fun bindModeStopCatalogRemoteSource(

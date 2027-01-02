@@ -1,5 +1,7 @@
 package com.helstop.feature.explore
 
+import com.helstop.core.model.GeoBounds
+import com.helstop.core.model.MapViewport
 import com.helstop.core.model.TransitMode
 
 /** Everything the player can ask for on Explore. The nested types say who handles it. */
@@ -13,6 +15,10 @@ sealed interface ExploreEvent {
     data class SelectModeFilter(val mode: TransitMode?) : Action
 
     data class SelectStop(val stopId: String?) : Action
+
+    data class ViewportChanged(val viewport: MapViewport) : Action {
+        constructor(bounds: GeoBounds, zoom: Double) : this(MapViewport(bounds = bounds, zoom = zoom))
+    }
 
     data object RecenterMap : Action
 

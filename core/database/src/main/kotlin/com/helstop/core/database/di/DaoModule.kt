@@ -4,6 +4,8 @@ import com.helstop.core.database.HelStopDatabaseProvider
 import com.helstop.core.database.cache.internal.ApiCacheMetadataDao
 import com.helstop.core.database.cache.internal.ModeStopCatalogCacheDao
 import com.helstop.core.database.cache.internal.NearbyTransitCacheDao
+import com.helstop.core.database.cache.internal.RoutePatternCacheDao
+import com.helstop.core.database.cache.internal.ViewportTransitCacheDao
 import com.helstop.core.database.journey.internal.JourneyDao
 import com.helstop.core.database.ongoing.internal.OngoingJourneyDao
 import com.helstop.core.database.ongoing.internal.OngoingJourneyLogDao
@@ -35,6 +37,16 @@ internal object DaoModule {
     fun provideNearbyTransitCacheDao(
         database: HelStopDatabaseProvider,
     ): NearbyTransitCacheDao = database.nearbyTransitCacheDao()
+
+    @Provides
+    fun provideViewportTransitCacheDao(
+        database: HelStopDatabaseProvider,
+    ): ViewportTransitCacheDao = database.viewportTransitCacheDao()
+
+    @Provides
+    fun provideRoutePatternCacheDao(
+        database: HelStopDatabaseProvider,
+    ): RoutePatternCacheDao = database.routePatternCacheDao()
 
     @Provides
     fun provideApiCacheMetadataDao(

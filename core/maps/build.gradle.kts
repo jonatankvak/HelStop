@@ -16,4 +16,5 @@ dependencies {
     implementation(libs.maplibre.compose)
     runtimeOnly(libs.maplibre.compose.runtime.opengl)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

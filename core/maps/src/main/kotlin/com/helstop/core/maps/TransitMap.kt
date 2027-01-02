@@ -28,6 +28,7 @@ import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.rememberReducedMotionEnabled
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.HelsinkiCenter
+import com.helstop.core.model.MapViewport
 import com.helstop.core.model.TransitMode
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -73,6 +74,7 @@ private const val DefaultMapZoom = 13.2
  * @param rewardOverlay when non-null, shows the revealed **Journey** on the map (`DESIGN.md` §7.3) in place of nearby
  * stops and the user puck, fitting the whole path between the HUD and the bottom panel.
  * @param onClick gets the id of the item, or null for a tap on the empty map (or anywhere on the map during Rewards).
+ * @param onViewportChange receives debounced [MapViewport] updates whenever the camera settles outside Rewards.
  */
 @Composable
 fun TransitMap(
@@ -86,6 +88,7 @@ fun TransitMap(
     selectedItemId: String? = null,
     rewardOverlay: RewardMapOverlay? = null,
     onClick: ((itemId: String?) -> Unit)? = null,
+    onViewportChange: ((MapViewport) -> Unit)? = null,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -152,6 +155,13 @@ fun TransitMap(
         coveredEdges = coveredEdges,
         reducedMotion = reducedMotion,
     )
+
+    if (onViewportChange != null && !isShowingRewards) {
+        EmitDebouncedViewportChanges(
+            mapState = mapState,
+            onViewportChange = onViewportChange,
+        )
+    }
 
     val interactions = rememberTransitMapInteractions(
         mapState = mapState,

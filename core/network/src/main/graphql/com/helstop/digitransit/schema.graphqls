@@ -1,14 +1,27 @@
 # Minimal client schema for the fields HelStop consumes. Its field types and
 # enums were validated by authenticated production introspection on 2026-09-11
 # at https://api.digitransit.fi/routing/v2/hsl/gtfs/v1. fuzzyTrip and Trip were
-# checked there with real queries on 2026-12-23. It was also reviewed
-# against OpenTripPlanner GTFS revision b9e1f7b26fb5494f60881bb81332f2d6ffe622c1.
+# checked there with real queries on 2026-12-23. stopsByBbox, Pattern, Geometry,
+# Polyline, and Route fields were validated against the live HSL endpoint on
+# 2027-01-02. It was also reviewed against OpenTripPlanner GTFS revision
+# b9e1f7b26fb5494f60881bb81332f2d6ffe622c1.
 schema {
   query: QueryType
 }
 
+scalar Polyline
+
 type QueryType {
   fuzzyTrip(date: String!, direction: Int, route: String!, time: Int!): Trip
+  pattern(id: String!): Pattern
+  route(id: String!): Route
+  stopsByBbox(
+    feeds: [String!]
+    maxLat: Float!
+    maxLon: Float!
+    minLat: Float!
+    minLon: Float!
+  ): [Stop]
   stopsByRadius(
     after: String
     before: String
@@ -47,6 +60,7 @@ type Stop {
   lon: Float
   name(language: String): String!
   parentStation: Stop
+  patterns: [Pattern]
   routes: [Route!]
 }
 
@@ -56,8 +70,28 @@ type Trip {
 }
 
 type Route {
+  gtfsId: String!
+  longName: String
   mode: TransitMode
+  patterns: [Pattern]
+  shortName: String
   stops: [Stop]
+  type: Int
+}
+
+type Pattern {
+  code: String!
+  directionId: Int
+  headsign: String
+  name: String
+  patternGeometry: Geometry
+  route: Route!
+  stops: [Stop!]
+}
+
+type Geometry {
+  length: Int
+  points: Polyline
 }
 
 enum Mode {

@@ -78,7 +78,7 @@ internal fun ExploreStopList(
                 horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8),
             ) {
                 Text(
-                    text = if (isCityPreview) "Stops in central Helsinki" else "Nearby stops",
+                    text = "Stops in view",
                     style = MaterialTheme.typography.titleLarge,
                     color = HelStopTheme.colors.inkPrimary,
                     modifier = Modifier.semantics { heading() },
@@ -140,9 +140,10 @@ private fun StopListRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = HelStopTheme.colors
+    val distanceText = stop.distanceText.takeIf { showDistance }
     HelStopListRow(
         title = stop.item.location.name,
-        subtitle = if (showDistance) "${stop.modesText} · ${stop.distanceText}" else stop.modesText,
+        subtitle = if (distanceText != null) "${stop.modesText} · $distanceText" else stop.modesText,
         maxLines = if (isLargeText()) Int.MAX_VALUE else 1,
         selected = selected,
         showBottomDivider = showBottomDivider,

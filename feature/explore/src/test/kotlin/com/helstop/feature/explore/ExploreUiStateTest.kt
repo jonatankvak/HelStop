@@ -92,17 +92,17 @@ class ExploreUiStateTest {
 
         fun textsOf(line: ExploreStopsLine.Stops) = listOf(line.title, line.statusText, line.refreshLabel)
 
-        assertEquals(listOf("2 stops nearby", "1 new", null), textsOf(lineOf(StopsFreshness.CURRENT)))
-        assertEquals(listOf("2 stops nearby", "Offline", "Refresh"), textsOf(lineOf(StopsFreshness.OFFLINE)))
+        assertEquals(listOf("2 stops in view", "1 new", null), textsOf(lineOf(StopsFreshness.CURRENT)))
+        assertEquals(listOf("2 stops in view", "Offline", "Refresh"), textsOf(lineOf(StopsFreshness.OFFLINE)))
         assertEquals(
-            listOf("2 stops nearby", "Still offline", "Try again"),
+            listOf("2 stops in view", "Still offline", "Try again"),
             textsOf(lineOf(StopsFreshness.STILL_OFFLINE)),
         )
         assertEquals(
-            listOf("2 stops in central Helsinki", null, null),
+            listOf("2 stops in view", "1 new", null),
             textsOf(lineOf(StopsFreshness.CURRENT, isCityPreview = true)),
         )
-        assertEquals("1 stop nearby", lineOf(StopsFreshness.CURRENT).copy(count = 1).title)
+        assertEquals("1 stop in view", lineOf(StopsFreshness.CURRENT).copy(count = 1).title)
         assertNull(lineOf(StopsFreshness.CURRENT).copy(newCount = 0).statusText)
     }
 
@@ -124,16 +124,16 @@ class ExploreUiStateTest {
         )
         assertEquals(
             ExploreStopsLine.Problem(
-                title = "No stops nearby",
-                text = "There are no HSL stops close to you.",
+                title = "No stops in view",
+                text = "There are no HSL stops in this area.",
                 solution = ExploreStopsLine.Solution.TRY_AGAIN,
             ),
             lineOf(NearbyTransitUiState.Empty),
         )
         assertEquals(
             ExploreStopsLine.Problem(
-                title = "No ferry stops nearby",
-                text = "Other stops are close by.",
+                title = "No ferry stops in view",
+                text = "Other stops are in view.",
                 solution = ExploreStopsLine.Solution.SHOW_ALL_MODES,
             ),
             lineOf(NearbyTransitUiState.Content(), TransitMode.FERRY),

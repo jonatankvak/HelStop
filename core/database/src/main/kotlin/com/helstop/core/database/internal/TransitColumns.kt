@@ -18,5 +18,8 @@ internal fun String.decodeModesCsv(): Set<TransitMode> =
 internal fun String.toTransitLocationKind(): TransitLocationKind =
     enumValueOrNull<TransitLocationKind>(this) ?: TransitLocationKind.STOP
 
+internal fun String.toTransitModeOrNull(): TransitMode? =
+    enumValueOrNull<TransitMode>(trim())
+
 internal inline fun <reified T : Enum<T>> enumValueOrNull(name: String): T? =
     enumValues<T>().firstOrNull { it.name == name }

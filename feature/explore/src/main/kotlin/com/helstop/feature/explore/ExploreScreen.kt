@@ -267,6 +267,9 @@ private fun DefaultExploreMap(
                 onEvent(ExploreEvent.SelectStop(stopId))
             }
         },
+        onViewportChange = { viewport ->
+            onEvent(ExploreEvent.ViewportChanged(viewport))
+        },
         modifier = Modifier.fillMaxSize(),
     )
 }

@@ -4,11 +4,14 @@ import com.helstop.core.common.coroutines.IoDispatcher
 import com.helstop.core.data.BundledFile
 import com.helstop.core.data.toTransitLocationKind
 import com.helstop.core.data.toTransitModeOrNull
+import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.NearbyTransitData
 import com.helstop.core.model.NearbyTransitItem
 import com.helstop.core.model.TransitLocation
 import com.helstop.core.model.TransitMode
+import com.helstop.core.model.ViewportTransitData
+import com.helstop.core.model.ViewportTransitItem
 import com.helstop.core.model.distanceMetersTo
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -47,6 +50,18 @@ class BundledNearbyTransitAssetSource @Inject constructor(
         }.sortedWith(NearestFirst)
 
         return NearbyTransitData(
+            items = items,
+            isOfflineFallback = true,
+        )
+    }
+
+    suspend fun getViewportTransit(bounds: GeoBounds): ViewportTransitData {
+        val items = locations.get()
+            .filter { bounds.contains(it.position) }
+            .map { location -> ViewportTransitItem(location = location) }
+            .sortedWith(AlphabeticalByLocation)
+
+        return ViewportTransitData(
             items = items,
             isOfflineFallback = true,
         )

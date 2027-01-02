@@ -1,0 +1,41 @@
+fragment RouteSummaryFields on Route {
+  gtfsId
+  shortName
+  longName
+  mode
+  type
+}
+
+fragment PatternStopFields on Stop {
+  gtfsId
+  name
+  lat
+  lon
+  locationType
+  routes {
+    mode
+  }
+  parentStation {
+    gtfsId
+    name
+    lat
+    lon
+    locationType
+    routes {
+      mode
+    }
+  }
+}
+
+fragment PatternDetailFields on Pattern {
+  code
+  directionId
+  headsign
+  patternGeometry {
+    length
+    points
+  }
+  stops {
+    ...PatternStopFields
+  }
+}

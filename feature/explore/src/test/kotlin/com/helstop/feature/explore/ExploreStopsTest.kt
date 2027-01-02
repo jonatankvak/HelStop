@@ -1,7 +1,9 @@
 package com.helstop.feature.explore
 
 import com.helstop.core.model.DiscoveredLocation
+import com.helstop.core.model.HelsinkiCenter
 import com.helstop.core.model.VehicleTripStop
+import com.helstop.core.model.ViewportTransitItem
 import com.helstop.core.testing.fixtures.kamppiStation
 import com.helstop.core.testing.fixtures.lasipalatsiStop
 import com.helstop.core.testing.fixtures.pasilaStation
@@ -67,19 +69,38 @@ class ExploreStopsTest {
 
         assertTrue(stops.nearby.none(ExploreStop::discovered))
         assertEquals(
-            listOf(rautatientoriStation().id, lasipalatsiStop().id, pasilaStation().id),
+            listOf(lasipalatsiStop().id, rautatientoriStation().id, pasilaStation().id),
             stops.mapItems.map { it.id },
         )
-        assertEquals(listOf(true, false, true), stops.mapItems.map { it.discovered })
-        assertEquals(listOf(true, false, true), stops.mapItems.map { it.newlyDiscovered })
+        assertEquals(listOf(false, true, true), stops.mapItems.map { it.discovered })
+        assertEquals(listOf(false, true, true), stops.mapItems.map { it.newlyDiscovered })
     }
 
     @Test
     fun updatingWithEqualInputs_keepsTheSameInstance() {
         val discovered = mapOf(rautatientoriStation().id to 1_000L)
+        val viewportItems = nearbyItems.map { ViewportTransitItem(it.location) }
         val stops = ExploreStops(nearbyItems, discovered)
 
-        assertSame(stops, stops.updated(sampleCentralHelsinkiNearbyItems(), discovered.toMap(), emptyList()))
-        assertNotEquals(stops, stops.updated(nearbyItems, emptyMap(), emptyList()))
+        assertSame(
+            stops,
+            stops.updated(
+                visibleItems = sampleCentralHelsinkiNearbyItems().map { ViewportTransitItem(it.location) },
+                userPosition = null,
+                sortOrigin = HelsinkiCenter,
+                discoveryTimes = discovered.toMap(),
+                passedStops = emptyList(),
+            ),
+        )
+        assertNotEquals(
+            stops,
+            stops.updated(
+                visibleItems = viewportItems,
+                userPosition = null,
+                sortOrigin = HelsinkiCenter,
+                discoveryTimes = emptyMap(),
+                passedStops = emptyList(),
+            ),
+        )
     }
 }
