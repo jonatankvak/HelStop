@@ -22,22 +22,24 @@ It is a product prototype, not a complete transit application.
 
 ### Explore
 
-The default screen and emotional center of the product.
+The default screen and emotional center of the product (`docs/adr/0007-unlocked-explore-lines-and-live-vehicles.md`).
 
 It shows:
 
-- The Helsinki-region transit network.
-- Discovered stops and stations in color, with Territory progress.
+- An unlocked Helsinki-region transit map that reloads **Transit Locations**, **Transit Hierarchy** lines, and **Live Vehicles** as the player pans and zooms across the **HSL Service Area**, with Recenter back to the player (or central Helsinki in **City Preview**).
+- Discovered stops and stations in color, with Territory progress tracking the Territory at the map center.
 - Undiscovered stops and stations in a quiet, subdued style.
+- **Station Launchpad** when tapping a stop or station: one row per departing route and direction ranked by undiscovered XP ahead.
+- **Line Focus** when tapping a direction row, route line, or live vehicle: spotlights the route and its stops, flips direction (`⇄`), and previews potential XP, Territory, and Challenge rewards.
 - Current player level and progress.
 - One suggested challenge.
-- A prominent **Start journey** action.
+- A prominent **Start journey** action (requiring real GPS inside the **HSL Service Area**).
 
-The map should make progress visible without requiring the player to read statistics.
+The map should make progress and next exploration opportunities visible without requiring the player to read statistics.
 
 ### Ongoing journey
 
-Explore shows the ongoing journey after **Start journey**. There is no picker and no separate screen, and the phone can stay in a pocket. The same strip above the bottom bar is on Journeys and Profile too.
+Explore shows the ongoing journey after **Start journey**. There is no mandatory picker and no separate screen, and the phone can stay in a pocket. When started from **Line Focus**, the focused route remains softly drawn beneath the live trail as a **Guided Line** while ride matching still credits whichever real HSL vehicles the player rides. The same strip above the bottom bar is on Journeys and Profile too.
 
 It shows:
 
@@ -47,7 +49,7 @@ It shows:
 - A question when two vehicles are possible, such as "Which tram are you on?".
 - A clear **Finish journey** action.
 
-A notification shows the same state while the app is in the background. Explore does not show turn-by-turn directions, departure times, or live vehicles during a journey.
+A notification shows the same state while the app is in the background. Explore does not show turn-by-turn directions or departure boards during a journey.
 
 ### Journey results
 
@@ -181,7 +183,8 @@ When the app is unsure which vehicle the player rode, it asks one question inste
 
 Included:
 
-- Live journeys that start with one tap and match rides to vehicles.
+- Live journeys that start with one tap and match rides to real HSL vehicles (real GPS inside the **HSL Service Area**).
+- Unlocked viewport-driven Explore map with **Transit Hierarchy** lines, clustered **Live Vehicles**, **Station Launchpad**, **Line Focus** reward previews, and a soft **Guided Line** during an **Ongoing Journey**.
 - Personal discovery state.
 - Map progress visualization.
 - Journey results and reward reveal.
@@ -193,9 +196,9 @@ Not included:
 - Rewards or map discovery for routes and route segments.
 - XP for using a transport mode for the first time.
 - Editing or deleting individual accepted journeys.
-- Route planning or navigation.
+- Destination route planning ("Fastest vs. Max XP") — planned next on top of **Route Preview**.
+- Turn-by-turn navigation or departure boards.
 - Detecting a journey without tapping Start.
-- Showing live vehicle positions to the player.
 - Friends, leaderboards, or social feeds.
 - Accounts or cloud sync.
 - Monetary rewards.

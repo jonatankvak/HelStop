@@ -33,9 +33,9 @@ The first playable includes live journeys with ride matching, personal discovery
 Deferred until the core loop is proven:
 
 - Rewards and map discovery for routes and route segments, and XP for first-time transport modes
-- Route planning and turn-by-turn navigation
+- Destination route planning ("Fastest vs. Max XP") — planned next on top of **Route Preview**
+- Turn-by-turn navigation and departure boards
 - Detecting a journey without the player tapping Start
-- User-facing live vehicle tracking
 - Accounts and cloud sync
 - Social feeds, leaderboards, and monetary rewards
 
@@ -43,17 +43,16 @@ Deferred until the core loop is proven:
 
 ## Explore experience
 
-Explore is the default screen and emotional center of the product. It combines:
+Explore is the default screen and emotional center of the product (`docs/adr/0007-unlocked-explore-lines-and-live-vehicles.md`). It combines:
 
-- An edge-to-edge map and current location
-- Nearby HSL stops and stations
-- Clear discovered and undiscovered network styling
-- Exploration progress and transport-mode filtering
+- An unlocked edge-to-edge map reloading **Transit Locations**, **Transit Hierarchy** lines, and **Live Vehicles** for the visible viewport across the **HSL Service Area**, with Recenter back to current location (or central Helsinki in **City Preview**)
+- Clear discovered and undiscovered network styling with map-center **Territory** progress and transport-mode filtering
+- **Station Launchpad** (row per departing route and direction ranked by undiscovered XP ahead) and **Line Focus** (route spotlight, `⇄` flip, stop chain, and projected rewards)
 - A suggested challenge and player level
-- A prominent Start journey action, after which Explore shows the ongoing journey
+- A prominent Start journey action (strictly real-GPS-in-Helsinki), after which Explore shows the ongoing journey with any focused route retained as a soft **Guided Line**
 - Primary navigation to journeys and profile
 
-Keep route planning, departure boards, and visible live vehicles out of the first Explore version. Live vehicle positions may be used behind the scenes to match rides.
+Keep turn-by-turn navigation and departure boards out of Explore; destination route planning ("Fastest vs. Max XP") will build on the **Route Preview** abstraction next.
 
 ## Data and maps
 
@@ -86,6 +85,7 @@ Working with Penpot via MCP:
 
 - Prefer `penpot-api` (`penpot_get_file_summary`, `penpot_get_page_tree`, `penpot_find_shapes`, `penpot_get_tokens`, `penpot_get_components`, `penpot_get_board_thumbnail`) for read-only inspection so parallel agents do not contend over browser sessions.
 - For canvas writes or full-resolution `export_shape`, call `penpot_ensure_session` with the target file URL first to obtain a dedicated `sessionId`, pass that `sessionId` to `penpot` tools, and use `penpot_recover_session` if a session stalls.
+- Before presenting new or updated Penpot screens as ready, run a fresh read-only `code-review` subagent (Pass 7, `.agents/skills/code-review/references/design-and-ux.md`) on the exported board PNGs and page tree so UI/UX and design-system defects are caught before implementation.
 
 Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets (`>= 48dp`). Consume all colors through `HelStopTheme.colors` in `:core:designsystem` (enforced by `DesignTokenGuardrailTest` and `HelStopColorContractTest`) and translate the Penpot design into reusable components and theme tokens rather than literal canvas coordinates.
 
@@ -146,7 +146,7 @@ Keep networking and persistence outside Composables. Prefer responsibility-based
 ## Development workflow
 
 - **Starting work**: Use the `kickoff-work` project skill ([`.agents/skills/kickoff-work/SKILL.md`](.agents/skills/kickoff-work/SKILL.md)) to pull Linear issue context, link the issue, and create a compliant worktree/branch (`jon-<id>-<short-kebab-description>` or `release/<versionName>-<versionCode>` for `app/version.properties`-only version bumps).
-- **Reviewing changes**: Use the `code-review` project skill ([`.agents/skills/code-review/SKILL.md`](.agents/skills/code-review/SKILL.md)) to run a structured multi-pass review (architecture/domain, bugs/concurrency/lifecycle, Compose/MapLibre performance, readability/reusability, and test coverage) paired with the globally installed official Android CLI specialist skills (`jetpack-compose-performance`, `anr-audit-and-fix`, `edge-to-edge`, `android-permissions-security`).
+- **Reviewing changes**: Use the `code-review` project skill ([`.agents/skills/code-review/SKILL.md`](.agents/skills/code-review/SKILL.md)) to run a structured multi-pass review (architecture/domain, bugs/concurrency/lifecycle, Compose/MapLibre performance, readability/reusability, test coverage, spec fidelity, and **Pass 7: UI/UX & Design System Review** for both new Penpot/`DESIGN.md` designs and Compose UI) paired with the globally installed official Android CLI specialist skills (`jetpack-compose-performance`, `anr-audit-and-fix`, `edge-to-edge`, `android-permissions-security`).
 - **Committing, verifying, and opening PRs**: Use the `push` project skill ([`.agents/skills/push/SKILL.md`](.agents/skills/push/SKILL.md)). Agents must **only** commit changes through `/push` — it runs required checks (`./gradlew verifyLocal`: `verifyModuleBoundaries`, `ktlintCheck`, `detekt`, `test`, `lint`, `assembleDebug`, and `:app:assembleRelease`), captures before/after UI screenshots when applicable, pushes, opens a PR titled `JON-<id> - <short description>` (or `Release v<versionName>-<versionCode>`), and on major updates runs a fresh read-only `code-review` subagent against the PR diff. For changes that are hard to follow it also attaches a video made with the `explainer-video` project skill ([`.agents/skills/explainer-video/SKILL.md`](.agents/skills/explainer-video/SKILL.md)). See `docs/adr/0001-ci-cd-verification-and-release-pipeline.md`.
 
 Common verification commands:

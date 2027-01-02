@@ -96,7 +96,7 @@ It should include:
 - A clear player profile and progression summary.
 - Live journeys that start with one tap and verify the vehicles ridden.
 - Discovery of stops and stations, with Territory and Mode Stop Catalog progress.
-- A personal exploration map.
+- An unlocked personal exploration map showing stops, **Transit Hierarchy** lines, and **Live Vehicles** across the visible viewport, with a **Station Launchpad** and **Line Focus** previewing potential rewards before riding.
 - XP or another simple progression measure.
 - A small, carefully designed achievement collection.
 - Journey history.
@@ -106,9 +106,8 @@ It does not initially need:
 
 - Route, route segment, or per-leg route discovery.
 - Deletion of individual accepted journeys.
-- Full route planning.
-- Turn-by-turn navigation.
-- Live vehicle tracking as a user-facing feature.
+- Destination route planning ("Fastest vs. Max XP") — planned next on top of the reusable **Route Preview** model.
+- Turn-by-turn navigation or departure boards.
 - Social feeds, leaderboards, or direct competition.
 - A large achievement catalog.
 - Rewards with monetary value.

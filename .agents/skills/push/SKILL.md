@@ -137,19 +137,23 @@ whenever the push qualifies as a **major update**:
   meets **any** of:
   - Touches Kotlin/Android production code (`app/`, `feature/`, `core/`,
     `build-logic/`) across **2+ files** or **> 100 changed lines**
-  - Adds or modifies a UI screen, ViewModel, repository/cache/Room schema,
-    map layer, `AndroidManifest.xml`, or permission/location flow
-- **Skip automatically** for `release/*` version-bump PRs, docs/skills-only
-  changes, or trivial single-file tweaks (`<= 100` lines with no new behavior).
+  - Adds or modifies a UI screen, ViewModel, `DESIGN.md`, repository/cache/Room
+    schema, map layer, `AndroidManifest.xml`, or permission/location flow
+- **Skip automatically** for `release/*` version-bump PRs, non-design
+  docs/skills-only changes, or trivial single-file tweaks (`<= 100` lines with
+  no new behavior).
 
 When triggered:
 
 1. Launch a **fresh read-only review subagent** (so the reviewer has zero
    author bias from the implementation session) instructed to follow
-   `.agents/skills/code-review/SKILL.md` (including the matching installed
-   `android` CLI specialist skills: `jetpack-compose-performance`,
-   `anr-audit-and-fix`, `edge-to-edge`, `android-permissions-security`) against
-   `git diff origin/main...HEAD`.
+   `.agents/skills/code-review/SKILL.md` (including Pass 7 `design-and-ux.md`
+   when UI or `DESIGN.md` changed, plus the matching installed `android` CLI
+   specialist skills: `jetpack-compose-performance`, `anr-audit-and-fix`,
+   `edge-to-edge`, `android-permissions-security`) against
+   `git diff origin/main...HEAD`. When Step 3 captured Before/After UI
+   screenshots (or Penpot screens were updated for the PR), pass those PNG
+   paths to the reviewer so Pass 7 inspects the rendered visuals.
 2. Present the reviewer's verdict and findings directly to the user after the
    PR link.
 3. If the review returns **Must Fix** findings, do not push silently — offer to
