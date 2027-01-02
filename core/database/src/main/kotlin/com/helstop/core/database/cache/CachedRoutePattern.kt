@@ -7,3 +7,10 @@ data class CachedRoutePattern(
     val pattern: RoutePattern,
     val fetchedAtEpochMillis: Long,
 )
+
+/** A complete set of cached **Route Patterns** for one route from a route-level fetch. */
+data class CachedRoutePatternsForRoute(
+    val routeId: String,
+    val fetchedAtEpochMillis: Long,
+    val patterns: List<CachedRoutePattern>,
+)

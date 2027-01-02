@@ -36,6 +36,13 @@ internal object Migration5To6 : Migration(5, 6) {
             "`route_pattern_cache` (`fetchedAtEpochMillis`)",
         "CREATE INDEX IF NOT EXISTS `index_route_pattern_cache_lastAccessedAtEpochMillis` ON " +
             "`route_pattern_cache` (`lastAccessedAtEpochMillis`)",
+        "CREATE TABLE IF NOT EXISTS `route_pattern_route_fetches` (`routeId` TEXT NOT NULL, " +
+            "`expectedPatternCount` INTEGER NOT NULL, `fetchedAtEpochMillis` INTEGER NOT NULL, " +
+            "`lastAccessedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`routeId`))",
+        "CREATE INDEX IF NOT EXISTS `index_route_pattern_route_fetches_fetchedAtEpochMillis` ON " +
+            "`route_pattern_route_fetches` (`fetchedAtEpochMillis`)",
+        "CREATE INDEX IF NOT EXISTS `index_route_pattern_route_fetches_lastAccessedAtEpochMillis` " +
+            "ON `route_pattern_route_fetches` (`lastAccessedAtEpochMillis`)",
     )
 
     override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)

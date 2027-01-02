@@ -7,6 +7,7 @@ import com.helstop.core.common.diagnostics.Diagnostics
 import com.helstop.core.data.DeviceClock
 import com.helstop.core.data.diagnosticKind
 import com.helstop.core.database.cache.CachedRoutePattern
+import com.helstop.core.database.cache.CachedRoutePatternsForRoute
 import com.helstop.core.database.cache.RoutePatternApiCache
 import com.helstop.core.model.RoutePattern
 import com.helstop.core.model.TransitLocation
@@ -59,7 +60,7 @@ class DefaultRoutePatternRepository @Inject internal constructor(
         forceRefresh: Boolean,
     ): Result<Map<String, List<RoutePattern>>> {
         val now = clock.nowMillis()
-        val cachedByRoute = readRoutesCache(
+        val cachedCompleteRoutes = readCompleteRoutesCache(
             routeIds = routeIds,
             minFetchedAtEpochMillis = now - ROUTE_PATTERN_STALE_TTL_MILLIS,
             accessedAtEpochMillis = now,
@@ -67,31 +68,35 @@ class DefaultRoutePatternRepository @Inject internal constructor(
         val freshByRoute = if (forceRefresh) {
             emptyMap()
         } else {
-            cachedByRoute.filterValues { entries -> entries.isNotEmpty() && entries.all { it.isFreshAt(now) } }
+            cachedCompleteRoutes.filterValues { it.isFreshAt(now) }
         }
         val missingRouteIds = routeIds - freshByRoute.keys
         if (missingRouteIds.isEmpty()) {
-            return Result.success(freshByRoute.mapValues { (_, entries) -> entries.map(CachedRoutePattern::pattern) })
+            return Result.success(
+                freshByRoute.mapValues { (_, route) ->
+                    route.patterns.map(CachedRoutePattern::pattern)
+                },
+            )
         }
 
         return try {
             val fetched = remoteSource.getRoutePatterns(missingRouteIds).map(NetworkRoutePattern::toDomain)
             val writeTime = clock.nowMillis()
-            if (fetched.isNotEmpty()) {
-                writeCache(
-                    patterns = fetched.map { CachedRoutePattern(it, fetchedAtEpochMillis = writeTime) },
-                    minFetchedAtEpochMillis = writeTime - ROUTE_PATTERN_STALE_TTL_MILLIS,
-                )
-            }
+            replaceRoutesCache(
+                routeIds = missingRouteIds,
+                patterns = fetched.map { CachedRoutePattern(it, fetchedAtEpochMillis = writeTime) },
+                fetchedAtEpochMillis = writeTime,
+                minFetchedAtEpochMillis = writeTime - ROUTE_PATTERN_STALE_TTL_MILLIS,
+            )
             val merged = buildMap<String, List<RoutePattern>> {
-                freshByRoute.forEach { (id, entries) -> put(id, entries.map(CachedRoutePattern::pattern)) }
+                freshByRoute.forEach { (id, route) -> put(id, route.patterns.map(CachedRoutePattern::pattern)) }
                 fetched.groupBy { it.route.id }.forEach { (id, list) -> put(id, list) }
             }
             Result.success(merged)
         } catch (error: CancellationException) {
             throw error
         } catch (error: NetworkFailure) {
-            resolveRoutesFailure(error, cachedByRoute)
+            resolveRoutesFailure(error, cachedCompleteRoutes)
         } catch (error: IllegalArgumentException) {
             logProblem("failed", "invalid_response")
             Result.failure(RoutePatternFailure.InvalidResponse(error))
@@ -116,7 +121,7 @@ class DefaultRoutePatternRepository @Inject internal constructor(
             val fetched = remoteSource.getRoutePattern(patternCode)?.toDomain()
             if (fetched != null) {
                 val writeTime = clock.nowMillis()
-                writeCache(
+                writeSinglePatternCache(
                     patterns = listOf(CachedRoutePattern(fetched, fetchedAtEpochMillis = writeTime)),
                     minFetchedAtEpochMillis = writeTime - ROUTE_PATTERN_STALE_TTL_MILLIS,
                 )
@@ -134,13 +139,15 @@ class DefaultRoutePatternRepository @Inject internal constructor(
 
     private fun resolveRoutesFailure(
         error: NetworkFailure,
-        cachedByRoute: Map<String, List<CachedRoutePattern>>,
+        cachedCompleteRoutes: Map<String, CachedRoutePatternsForRoute>,
     ): Result<Map<String, List<RoutePattern>>> {
         val allowsStale = error.allowsStaleCacheFallback()
         val cause = error.diagnosticKind()
-        return if (allowsStale && cachedByRoute.isNotEmpty()) {
+        return if (allowsStale && cachedCompleteRoutes.isNotEmpty()) {
             logProblem("fallback_stale_cache", cause)
-            Result.success(cachedByRoute.mapValues { (_, entries) -> entries.map(CachedRoutePattern::pattern) })
+            Result.success(
+                cachedCompleteRoutes.mapValues { (_, route) -> route.patterns.map(CachedRoutePattern::pattern) },
+            )
         } else {
             logProblem("failed", cause)
             Result.failure(error.toRoutePatternFailure())
@@ -177,12 +184,12 @@ class DefaultRoutePatternRepository @Inject internal constructor(
         null
     }
 
-    private suspend fun readRoutesCache(
+    private suspend fun readCompleteRoutesCache(
         routeIds: Set<String>,
         minFetchedAtEpochMillis: Long,
         accessedAtEpochMillis: Long,
-    ): Map<String, List<CachedRoutePattern>> = try {
-        apiCache.getPatternsForRoutes(
+    ): Map<String, CachedRoutePatternsForRoute> = try {
+        apiCache.getCompleteRoutes(
             routeIds = routeIds,
             minFetchedAtEpochMillis = minFetchedAtEpochMillis,
             accessedAtEpochMillis = accessedAtEpochMillis,
@@ -192,7 +199,7 @@ class DefaultRoutePatternRepository @Inject internal constructor(
         emptyMap()
     }
 
-    private suspend fun writeCache(
+    private suspend fun writeSinglePatternCache(
         patterns: List<CachedRoutePattern>,
         minFetchedAtEpochMillis: Long,
     ) {
@@ -207,6 +214,25 @@ class DefaultRoutePatternRepository @Inject internal constructor(
         }
     }
 
+    private suspend fun replaceRoutesCache(
+        routeIds: Set<String>,
+        patterns: List<CachedRoutePattern>,
+        fetchedAtEpochMillis: Long,
+        minFetchedAtEpochMillis: Long,
+    ) {
+        try {
+            apiCache.replaceRoutes(
+                routeIds = routeIds,
+                patterns = patterns,
+                fetchedAtEpochMillis = fetchedAtEpochMillis,
+                minFetchedAtEpochMillis = minFetchedAtEpochMillis,
+                maxPatterns = ROUTE_PATTERN_MAX_CACHED,
+            )
+        } catch (error: SQLException) {
+            logger.log(Level.WARNING, "Replacing route pattern cache failed", error)
+        }
+    }
+
     private fun logProblem(outcome: String, cause: String) =
         diagnostics.log(DiagnosticEvent.TransitDataProblem("route_patterns", outcome, cause))
 
@@ -216,6 +242,11 @@ class DefaultRoutePatternRepository @Inject internal constructor(
 }
 
 private fun CachedRoutePattern.isFreshAt(nowEpochMillis: Long): Boolean {
+    val ageMillis = nowEpochMillis - fetchedAtEpochMillis
+    return ageMillis in 0 until ROUTE_PATTERN_FRESH_TTL_MILLIS
+}
+
+private fun CachedRoutePatternsForRoute.isFreshAt(nowEpochMillis: Long): Boolean {
     val ageMillis = nowEpochMillis - fetchedAtEpochMillis
     return ageMillis in 0 until ROUTE_PATTERN_FRESH_TTL_MILLIS
 }

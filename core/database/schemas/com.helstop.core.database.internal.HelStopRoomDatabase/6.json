@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 6,
-    "identityHash": "cdb50661c6706c2800124eaabaea98a2",
+    "identityHash": "1f87c77b49e9ccbb916654b0e30f3e9d",
     "entities": [
       {
         "tableName": "journeys",
@@ -1259,11 +1259,67 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_route_pattern_cache_lastAccessedAtEpochMillis` ON `${TABLE_NAME}` (`lastAccessedAtEpochMillis`)"
           }
         ]
+      },
+      {
+        "tableName": "route_pattern_route_fetches",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`routeId` TEXT NOT NULL, `expectedPatternCount` INTEGER NOT NULL, `fetchedAtEpochMillis` INTEGER NOT NULL, `lastAccessedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`routeId`))",
+        "fields": [
+          {
+            "fieldPath": "routeId",
+            "columnName": "routeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expectedPatternCount",
+            "columnName": "expectedPatternCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAtEpochMillis",
+            "columnName": "fetchedAtEpochMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastAccessedAtEpochMillis",
+            "columnName": "lastAccessedAtEpochMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "routeId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_route_pattern_route_fetches_fetchedAtEpochMillis",
+            "unique": false,
+            "columnNames": [
+              "fetchedAtEpochMillis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_route_pattern_route_fetches_fetchedAtEpochMillis` ON `${TABLE_NAME}` (`fetchedAtEpochMillis`)"
+          },
+          {
+            "name": "index_route_pattern_route_fetches_lastAccessedAtEpochMillis",
+            "unique": false,
+            "columnNames": [
+              "lastAccessedAtEpochMillis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_route_pattern_route_fetches_lastAccessedAtEpochMillis` ON `${TABLE_NAME}` (`lastAccessedAtEpochMillis`)"
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'cdb50661c6706c2800124eaabaea98a2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1f87c77b49e9ccbb916654b0e30f3e9d')"
     ]
   }
 }

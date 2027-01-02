@@ -75,6 +75,7 @@ data class ExploreUiState(
     companion object {
         const val DefaultTerritoryName = "Central Helsinki"
         const val HslServiceAreaFallbackName = "HSL Service Area"
+        const val OutsideHslAreaLabel = "Outside HSL area"
 
         val DefaultModeFilters: List<TransitMode> = listOf(
             TransitMode.METRO,

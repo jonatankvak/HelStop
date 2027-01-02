@@ -13,6 +13,9 @@ import com.helstop.core.network.NetworkFailure
 import com.helstop.core.network.digitransit.generated.RoutePatternByCodeQuery
 import com.helstop.core.network.digitransit.generated.RoutePatternsByRouteIdsQuery
 import com.helstop.core.network.digitransit.generated.ViewportStopsQuery
+import com.helstop.core.network.digitransit.generated.fragment.PatternDetailFields
+import com.helstop.core.network.digitransit.generated.fragment.PatternStopFields
+import com.helstop.core.network.digitransit.generated.fragment.RouteSummaryFields
 import com.helstop.core.network.digitransit.generated.type.LocationType
 import com.helstop.core.network.digitransit.generated.type.TransitMode as GraphQlTransitMode
 import com.helstop.core.network.nearby.ApolloNearbyTransitRemoteSource
@@ -108,29 +111,38 @@ class ApolloViewportAndRoutePatternRemoteSourceTest {
             RoutePatternsByRouteIdsQuery.Data(
                 routes = listOf(
                     RoutePatternsByRouteIdsQuery.Route(
-                        gtfsId = "HSL:1007",
-                        shortName = "7",
-                        longName = "Länsiterminaali-Meilahti",
-                        mode = GraphQlTransitMode.TRAM,
-                        type = 0,
+                        __typename = "Route",
+                        routeSummaryFields = RouteSummaryFields(
+                            gtfsId = "HSL:1007",
+                            shortName = "7",
+                            longName = "Länsiterminaali-Meilahti",
+                            mode = GraphQlTransitMode.TRAM,
+                            type = 0,
+                        ),
                         patterns = listOf(
                             RoutePatternsByRouteIdsQuery.Pattern(
-                                code = "HSL:1007:0:01",
-                                directionId = 0,
-                                headsign = "Meilahti",
-                                patternGeometry = RoutePatternsByRouteIdsQuery.PatternGeometry(
-                                    length = 3,
-                                    points = "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
-                                ),
-                                stops = listOf(
-                                    RoutePatternsByRouteIdsQuery.Stop(
-                                        gtfsId = "HSL:1020444",
-                                        name = "Lasipalatsi",
-                                        lat = 60.1704,
-                                        lon = 24.9369,
-                                        locationType = LocationType.STOP,
-                                        routes = listOf(RoutePatternsByRouteIdsQuery.Route1(GraphQlTransitMode.TRAM)),
-                                        parentStation = null,
+                                __typename = "Pattern",
+                                patternDetailFields = PatternDetailFields(
+                                    code = "HSL:1007:0:01",
+                                    directionId = 0,
+                                    headsign = "Meilahti",
+                                    patternGeometry = PatternDetailFields.PatternGeometry(
+                                        length = 3,
+                                        points = "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+                                    ),
+                                    stops = listOf(
+                                        PatternDetailFields.Stop(
+                                            __typename = "Stop",
+                                            patternStopFields = PatternStopFields(
+                                                gtfsId = "HSL:1020444",
+                                                name = "Lasipalatsi",
+                                                lat = 60.1704,
+                                                lon = 24.9369,
+                                                locationType = LocationType.STOP,
+                                                routes = listOf(PatternStopFields.Route(GraphQlTransitMode.TRAM)),
+                                                parentStation = null,
+                                            ),
+                                        ),
                                     ),
                                 ),
                             ),
@@ -152,6 +164,60 @@ class ApolloViewportAndRoutePatternRemoteSourceTest {
     }
 
     @Test
+    fun routePatternsBatchIsolatesMalformedPolylineAndReturnsValidPatterns() = runTest {
+        val client = testClient()
+        val operation = RoutePatternsByRouteIdsQuery(routeIds = Optional.present(listOf("HSL:1004", "HSL:1007")))
+        client.enqueueTestResponse(
+            operation,
+            RoutePatternsByRouteIdsQuery.Data(
+                routes = listOf(
+                    RoutePatternsByRouteIdsQuery.Route(
+                        __typename = "Route",
+                        routeSummaryFields = RouteSummaryFields("HSL:1004", "4", null, GraphQlTransitMode.TRAM, 0),
+                        patterns = listOf(
+                            RoutePatternsByRouteIdsQuery.Pattern(
+                                __typename = "Pattern",
+                                patternDetailFields = PatternDetailFields(
+                                    code = "HSL:1004:0:01",
+                                    directionId = 0,
+                                    headsign = "Munkkiniemi",
+                                    // Truncated / malformed polyline.
+                                    patternGeometry = PatternDetailFields.PatternGeometry(length = 1, points = "_p~iF"),
+                                    stops = emptyList(),
+                                ),
+                            ),
+                        ),
+                    ),
+                    RoutePatternsByRouteIdsQuery.Route(
+                        __typename = "Route",
+                        routeSummaryFields = RouteSummaryFields("HSL:1007", "7", null, GraphQlTransitMode.TRAM, 0),
+                        patterns = listOf(
+                            RoutePatternsByRouteIdsQuery.Pattern(
+                                __typename = "Pattern",
+                                patternDetailFields = PatternDetailFields(
+                                    code = "HSL:1007:0:01",
+                                    directionId = 0,
+                                    headsign = "Meilahti",
+                                    patternGeometry = PatternDetailFields.PatternGeometry(
+                                        length = 3,
+                                        points = "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+                                    ),
+                                    stops = emptyList(),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val remoteSource = ApolloRoutePatternRemoteSource(client, "test-key")
+
+        val patterns = remoteSource.getRoutePatterns(setOf("HSL:1004", "HSL:1007"))
+
+        assertEquals(listOf("HSL:1007:0:01"), patterns.map { it.code })
+    }
+
+    @Test
     fun routePatternByCodeMapsSinglePattern() = runTest {
         val client = testClient()
         val operation = RoutePatternByCodeQuery(patternCode = "HSL:1500:0:01")
@@ -159,21 +225,27 @@ class ApolloViewportAndRoutePatternRemoteSourceTest {
             operation,
             RoutePatternByCodeQuery.Data(
                 pattern = RoutePatternByCodeQuery.Pattern(
-                    code = "HSL:1500:0:01",
-                    directionId = 0,
-                    headsign = "Itäkeskus",
+                    __typename = "Pattern",
+                    patternDetailFields = PatternDetailFields(
+                        code = "HSL:1500:0:01",
+                        directionId = 0,
+                        headsign = "Itäkeskus",
+                        patternGeometry = PatternDetailFields.PatternGeometry(
+                            length = 3,
+                            points = "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+                        ),
+                        stops = emptyList(),
+                    ),
                     route = RoutePatternByCodeQuery.Route(
-                        gtfsId = "HSL:1500",
-                        shortName = "500",
-                        longName = "Munkkivuori-Pasila-Itäkeskus",
-                        mode = GraphQlTransitMode.BUS,
-                        type = 702,
+                        __typename = "Route",
+                        routeSummaryFields = RouteSummaryFields(
+                            gtfsId = "HSL:1500",
+                            shortName = "500",
+                            longName = "Munkkivuori-Pasila-Itäkeskus",
+                            mode = GraphQlTransitMode.BUS,
+                            type = 702,
+                        ),
                     ),
-                    patternGeometry = RoutePatternByCodeQuery.PatternGeometry(
-                        length = 3,
-                        points = "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
-                    ),
-                    stops = emptyList(),
                 ),
             ),
         )

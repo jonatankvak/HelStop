@@ -26,3 +26,22 @@ internal data class RoutePatternCacheEntity(
     val fetchedAtEpochMillis: Long,
     val lastAccessedAtEpochMillis: Long,
 )
+
+/**
+ * Records that all patterns for [routeId] were fetched together, along with how many pattern rows
+ * belong to that fetch so single-pattern lookups and partial LRU evictions never masquerade as a
+ * complete route cache hit.
+ */
+@Entity(
+    tableName = "route_pattern_route_fetches",
+    indices = [
+        Index(value = ["fetchedAtEpochMillis"]),
+        Index(value = ["lastAccessedAtEpochMillis"]),
+    ],
+)
+internal data class RoutePatternRouteFetchEntity(
+    @PrimaryKey val routeId: String,
+    val expectedPatternCount: Int,
+    val fetchedAtEpochMillis: Long,
+    val lastAccessedAtEpochMillis: Long,
+)

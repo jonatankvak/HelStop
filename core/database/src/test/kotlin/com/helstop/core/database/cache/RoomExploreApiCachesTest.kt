@@ -123,7 +123,13 @@ class RoomExploreApiCachesTest {
             fetchedAtEpochMillis = 3_000L,
         )
 
-        database.routePatterns.putPatterns(listOf(pattern1, pattern2), minFetchedAtEpochMillis = 0L, maxPatterns = 2)
+        database.routePatterns.replaceRoutes(
+            routeIds = setOf("HSL:1007", "HSL:1004"),
+            patterns = listOf(pattern1, pattern2),
+            fetchedAtEpochMillis = 2_000L,
+            minFetchedAtEpochMillis = 0L,
+            maxPatterns = 2,
+        )
         // Touch pattern1 via getPattern so pattern2 becomes LRU.
         assertEquals(
             pattern1,
@@ -134,23 +140,38 @@ class RoomExploreApiCachesTest {
             ),
         )
 
-        database.routePatterns.putPatterns(listOf(pattern3), minFetchedAtEpochMillis = 0L, maxPatterns = 2)
-        val byRoute = database.routePatterns.getPatternsForRoutes(
+        database.routePatterns.replaceRoutes(
+            routeIds = setOf("HSL:31M1"),
+            patterns = listOf(pattern3),
+            fetchedAtEpochMillis = 3_000L,
+            minFetchedAtEpochMillis = 0L,
+            maxPatterns = 2,
+        )
+        val byRoute = database.routePatterns.getCompleteRoutes(
             routeIds = setOf("HSL:1007", "HSL:1004", "HSL:31M1"),
             minFetchedAtEpochMillis = 0L,
             accessedAtEpochMillis = 6_000L,
         )
         assertEquals(setOf("HSL:1007", "HSL:31M1"), byRoute.keys)
-        assertEquals(listOf(pattern1), byRoute["HSL:1007"])
+        assertEquals(listOf(pattern1), byRoute["HSL:1007"]?.patterns)
 
-        // Expired entry is evicted on read.
+        // Single-pattern write does NOT mark its route as complete.
+        database.routePatterns.putPatterns(listOf(pattern2), minFetchedAtEpochMillis = 0L, maxPatterns = 3)
+        val partialCheck = database.routePatterns.getCompleteRoutes(
+            routeIds = setOf("HSL:1004"),
+            minFetchedAtEpochMillis = 0L,
+            accessedAtEpochMillis = 6_500L,
+        )
+        assertTrue(partialCheck.isEmpty())
+
+        // Expired entries (fetchedAt < 2_500L) are evicted on read, leaving only pattern3.
         assertNull(
             database.routePatterns.getPattern(
                 patternCode = "HSL:1007:0:01",
-                minFetchedAtEpochMillis = 2_000L,
+                minFetchedAtEpochMillis = 2_500L,
                 accessedAtEpochMillis = 7_000L,
             ),
         )
-        assertTrue(database.rows("route_pattern_cache").size == 1)
+        assertEquals(1, database.rows("route_pattern_cache").size)
     }
 }

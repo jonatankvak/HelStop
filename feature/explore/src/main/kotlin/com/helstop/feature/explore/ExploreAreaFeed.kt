@@ -125,18 +125,32 @@ internal data class ExploreArea(
             mapTerritory = territory,
             isMapInServiceArea = inServiceArea,
         )
-        if (!shouldReloadViewport(search.bounds, viewport.bounds)) {
-            return updated.copy(search = search.copy(isFromViewport = true))
+        val hasCurrentStops = nearbyTransitState is NearbyTransitUiState.Content
+        return when {
+            !inServiceArea -> updated.copy(
+                nearbyTransitState = NearbyTransitUiState.Empty,
+                loadedItems = emptyList(),
+                selectedStopId = null,
+                search = search.copy(
+                    bounds = viewport.bounds,
+                    isFromViewport = true,
+                    isRunning = false,
+                ),
+            )
+            hasCurrentStops && !shouldReloadViewport(search.bounds, viewport.bounds) ->
+                updated.copy(search = search.copy(isFromViewport = true))
+            else -> {
+                val searching = updated.copy(
+                    search = search.next(
+                        bounds = viewport.bounds,
+                        isAroundPlayer = location.userPosition != null,
+                        isFromViewport = true,
+                        forceRefresh = false,
+                    ),
+                )
+                if (hasCurrentStops && viewport.bounds.intersects(loadedBounds)) searching else searching.loading()
+            }
         }
-        val searching = updated.copy(
-            search = search.next(
-                bounds = viewport.bounds,
-                isAroundPlayer = location.userPosition != null,
-                isFromViewport = true,
-                forceRefresh = false,
-            ),
-        )
-        return if (viewport.bounds.intersects(loadedBounds)) searching else searching.loading()
     }
 
     fun retried(): ExploreArea {

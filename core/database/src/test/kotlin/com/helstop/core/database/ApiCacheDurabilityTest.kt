@@ -96,6 +96,7 @@ class ApiCacheDurabilityTest {
         assertEquals(0, database.rows("viewport_transit_cache_tiles").size)
         assertEquals(0, database.rows("viewport_transit_cache_items").size)
         assertEquals(0, database.rows("route_pattern_cache").size)
+        assertEquals(0, database.rows("route_pattern_route_fetches").size)
         assertEquals(listOf(journey), database.journeys.getJourneys())
     }
 
@@ -122,6 +123,12 @@ class ApiCacheDurabilityTest {
         database.modeStopCatalogs.replaceModeStopCatalog(catalog)
         database.nearbyTransit.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
         database.viewportTransit.putTiles(listOf(viewportTile), minFetchedAtEpochMillis = 0L, maxTiles = 64)
-        database.routePatterns.putPatterns(listOf(routePattern), minFetchedAtEpochMillis = 0L, maxPatterns = 300)
+        database.routePatterns.replaceRoutes(
+            routeIds = setOf(routePattern.pattern.route.id),
+            patterns = listOf(routePattern),
+            fetchedAtEpochMillis = routePattern.fetchedAtEpochMillis,
+            minFetchedAtEpochMillis = 0L,
+            maxPatterns = 300,
+        )
     }
 }

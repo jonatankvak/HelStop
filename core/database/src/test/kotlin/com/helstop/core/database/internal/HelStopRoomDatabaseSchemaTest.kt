@@ -51,6 +51,7 @@ class HelStopRoomDatabaseSchemaTest {
                 "viewport_transit_cache_tiles",
                 "viewport_transit_cache_items",
                 "route_pattern_cache",
+                "route_pattern_route_fetches",
             ),
             tableNames,
         )

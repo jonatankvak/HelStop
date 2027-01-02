@@ -1,9 +1,17 @@
 package com.helstop.feature.explore
 
+import com.helstop.core.data.nearby.NearbyTransitFailure
 import com.helstop.core.model.GeoBounds
 import com.helstop.core.model.GeoPoint
+import com.helstop.core.model.TransitLocation
+import com.helstop.core.model.TransitLocationKind
+import com.helstop.core.model.TransitMode
+import com.helstop.core.model.ViewportTransitData
+import com.helstop.core.model.ViewportTransitItem
+import com.helstop.core.model.distanceMetersTo
 import com.helstop.core.model.toBoundingBox
 import com.helstop.core.testing.fakes.FakeLocationRepository
+import com.helstop.core.testing.fakes.FakeNearbyTransitRepository
 import com.helstop.core.testing.fakes.FakeOngoingJourneyRepository
 import com.helstop.core.testing.fakes.FakeTerritoryRepository
 import com.helstop.core.testing.fixtures.HelsinkiTestCoordinates
@@ -149,5 +157,98 @@ class ExploreViewportViewModelTest {
         assertEquals(0, ongoingRepository.startCount)
         assertFalse(viewModel.uiState.value.isOngoingJourneyActive)
         assertEquals(ExploreNotice.OUTSIDE_HSL_AREA, viewModel.uiState.value.notice)
+    }
+
+    @Test
+    fun pannedStopListSortsByMapCenterWhileKeepingDistancesFromPlayerGps() = runTest(testDispatcher) {
+        val centralStop = TransitLocation(
+            id = "HSL:central",
+            name = "Central Stop",
+            position = HelsinkiTestCoordinates.Rautatientori,
+            kind = TransitLocationKind.STATION,
+            modes = setOf(TransitMode.METRO),
+        )
+        val kallioStop = TransitLocation(
+            id = "HSL:kallio",
+            name = "Kallio Stop",
+            position = HelsinkiTestCoordinates.Kallio,
+            kind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.TRAM),
+        )
+        val repository = FakeNearbyTransitRepository(
+            defaultViewportResponse = Result.success(
+                ViewportTransitData(listOf(ViewportTransitItem(centralStop), ViewportTransitItem(kallioStop))),
+            ),
+        )
+        val locationRepository = FakeLocationRepository(fixAt(HelsinkiTestCoordinates.Rautatientori))
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = repository,
+            territoryRepository = FakeTerritoryRepository(sampleHelsinkiTerritories()),
+            locationRepository = locationRepository,
+        )
+        collectUiStates(viewModel)
+        advanceUntilIdle()
+
+        // Pan the map north to Kallio while GPS stays at Rautatientori.
+        val kallioBounds = HelsinkiTestCoordinates.Kallio.toBoundingBox(radiusMeters = 2_000.0)
+        viewModel.onAction(ExploreEvent.ViewportChanged(kallioBounds, zoom = 13.5))
+        advanceUntilIdle()
+
+        val stops = viewModel.uiState.value.stops.nearby
+        assertEquals(listOf("HSL:kallio", "HSL:central"), stops.map { it.item.location.id })
+        assertEquals(
+            HelsinkiTestCoordinates.Rautatientori.distanceMetersTo(HelsinkiTestCoordinates.Kallio),
+            stops.first().distanceMeters,
+        )
+    }
+
+    @Test
+    fun panningOutsideHslServiceAreaSkipsRemoteQueryAndShowsOutsideLabel() = runTest(testDispatcher) {
+        val repository = centralHelsinkiStopsRepository()
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = repository,
+            territoryRepository = FakeTerritoryRepository(sampleHelsinkiTerritories()),
+        )
+        collectUiStates(viewModel)
+        advanceUntilIdle()
+        val requestsBeforeOutsidePan = repository.viewportRequests.size
+
+        val tampereBounds = HelsinkiTestCoordinates.OutsideHslServiceArea.toBoundingBox(radiusMeters = 1_000.0)
+        viewModel.onAction(ExploreEvent.ViewportChanged(tampereBounds, zoom = 13.0))
+        advanceUntilIdle()
+
+        assertEquals(requestsBeforeOutsidePan, repository.viewportRequests.size)
+        assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
+        assertEquals(ExploreUiState.OutsideHslAreaLabel, viewModel.uiState.value.currentTerritory.name)
+        assertEquals(0, viewModel.uiState.value.currentTerritory.claimCount)
+
+        // Panning back into Helsinki reloads stops immediately.
+        val kallioBounds = HelsinkiTestCoordinates.Kallio.toBoundingBox(radiusMeters = 900.0)
+        viewModel.onAction(ExploreEvent.ViewportChanged(kallioBounds, zoom = 13.5))
+        advanceUntilIdle()
+        assertEquals(requestsBeforeOutsidePan + 1, repository.viewportRequests.size)
+        assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
+    }
+
+    @Test
+    fun overlappingPanAfterErrorTransitionsThroughLoadingBeforeRecovering() = runTest(testDispatcher) {
+        val repository = FakeNearbyTransitRepository(
+            queuedViewportResponses = listOf(
+                Result.failure(NearbyTransitFailure.Connection(RuntimeException("offline"))),
+                Result.success(ViewportTransitData(emptyList())),
+            ),
+        )
+        val viewModel = createExploreViewModel(nearbyTransitRepository = repository)
+        val states = collectUiStates(viewModel)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Error)
+        states.clear()
+
+        val shifted = GeoBounds(south = 60.167, west = 24.930, north = 60.177, east = 24.950)
+        viewModel.onAction(ExploreEvent.ViewportChanged(shifted, zoom = 13.2))
+        advanceUntilIdle()
+
+        assertTrue(states.any { it.nearbyTransitState is NearbyTransitUiState.Loading })
+        assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
     }
 }

@@ -3,6 +3,7 @@ package com.helstop.core.database.cache
 import com.helstop.core.database.cache.internal.ExploreCacheJson
 import com.helstop.core.database.cache.internal.RoutePatternCacheDao
 import com.helstop.core.database.cache.internal.RoutePatternCacheEntity
+import com.helstop.core.database.cache.internal.RoutePatternRouteFetchEntity
 import com.helstop.core.database.internal.toTransitModeOrNull
 import com.helstop.core.model.RoutePattern
 import com.helstop.core.model.RouteSummary
@@ -26,20 +27,27 @@ class RoomRoutePatternApiCache @Inject internal constructor(
         )
         ?.toCachedRoutePattern()
 
-    override suspend fun getPatternsForRoutes(
+    override suspend fun getCompleteRoutes(
         routeIds: Set<String>,
         minFetchedAtEpochMillis: Long,
         accessedAtEpochMillis: Long,
-    ): Map<String, List<CachedRoutePattern>> {
+    ): Map<String, CachedRoutePatternsForRoute> {
         if (routeIds.isEmpty()) return emptyMap()
-        return routePatternCacheDao
-            .getOrEvictExpiredByRouteIds(
-                routeIds = routeIds.toList(),
-                minFetchedAtEpochMillis = minFetchedAtEpochMillis,
-                accessedAtEpochMillis = accessedAtEpochMillis,
-            )
+        val snapshot = routePatternCacheDao.getCompleteRoutesOrEvictExpired(
+            routeIds = routeIds.toList(),
+            minFetchedAtEpochMillis = minFetchedAtEpochMillis,
+            accessedAtEpochMillis = accessedAtEpochMillis,
+        )
+        val patternsByRoute = snapshot.patterns
             .map(RoutePatternCacheEntity::toCachedRoutePattern)
             .groupBy { it.pattern.route.id }
+        return snapshot.fetches.associate { fetch ->
+            fetch.routeId to CachedRoutePatternsForRoute(
+                routeId = fetch.routeId,
+                fetchedAtEpochMillis = fetch.fetchedAtEpochMillis,
+                patterns = patternsByRoute[fetch.routeId].orEmpty(),
+            )
+        }
     }
 
     override suspend fun putPatterns(
@@ -47,8 +55,36 @@ class RoomRoutePatternApiCache @Inject internal constructor(
         minFetchedAtEpochMillis: Long,
         maxPatterns: Int,
     ) {
-        routePatternCacheDao.upsertAndPrune(
+        routePatternCacheDao.saveAndPrune(
+            replaceRouteIds = emptyList(),
             patterns = patterns.map(CachedRoutePattern::toEntity),
+            fetches = emptyList(),
+            minFetchedAtEpochMillis = minFetchedAtEpochMillis,
+            maxPatterns = maxPatterns.coerceAtLeast(1),
+        )
+    }
+
+    override suspend fun replaceRoutes(
+        routeIds: Set<String>,
+        patterns: List<CachedRoutePattern>,
+        fetchedAtEpochMillis: Long,
+        minFetchedAtEpochMillis: Long,
+        maxPatterns: Int,
+    ) {
+        val entities = patterns.map(CachedRoutePattern::toEntity)
+        val countsByRoute = entities.groupingBy(RoutePatternCacheEntity::routeId).eachCount()
+        val fetches = routeIds.map { routeId ->
+            RoutePatternRouteFetchEntity(
+                routeId = routeId,
+                expectedPatternCount = countsByRoute[routeId] ?: 0,
+                fetchedAtEpochMillis = fetchedAtEpochMillis,
+                lastAccessedAtEpochMillis = fetchedAtEpochMillis,
+            )
+        }
+        routePatternCacheDao.saveAndPrune(
+            replaceRouteIds = routeIds.toList(),
+            patterns = entities,
+            fetches = fetches,
             minFetchedAtEpochMillis = minFetchedAtEpochMillis,
             maxPatterns = maxPatterns.coerceAtLeast(1),
         )

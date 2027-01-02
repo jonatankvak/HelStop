@@ -166,6 +166,106 @@ class DefaultRoutePatternRepositoryTest {
         val error = repo.getRoutePattern("HSL:missing").exceptionOrNull()
         assertTrue("Expected Connection failure, got $error", error is RoutePatternFailure.Connection)
     }
+
+    @Test
+    fun singlePatternLookupDoesNotPoisonSubsequentRouteBatchLookup() = runTest {
+        val dir0 = NetworkRoutePattern(
+            code = "HSL:1007:0:01",
+            route = RouteSummary("HSL:1007", "7", mode = TransitMode.TRAM, gtfsRouteType = 0),
+            directionId = 0,
+            headsign = "Meilahti",
+            geometry = listOf(GeoPoint(60.17, 24.94)),
+            stops = emptyList(),
+        )
+        val dir1 = dir0.copy(code = "HSL:1007:1:01", directionId = 1, headsign = "Länsiterminaali")
+        val remote = RecordingRoutePatternRemoteSource(
+            byRoute = mapOf("HSL:1007" to listOf(dir0, dir1)),
+            byCode = mapOf(dir0.code to dir0),
+        )
+        val repo = DefaultRoutePatternRepository(
+            remoteSource = remote,
+            apiCache = database.routePatterns,
+            clock = FakeClock(now = { 10_000_000L }),
+            diagnostics = FakeDiagnostics(),
+            dispatcher = Dispatchers.Unconfined,
+        )
+
+        // Single pattern lookup caches only dir0.
+        assertEquals(dir0.code, repo.getRoutePattern(dir0.code).getOrThrow()?.code)
+
+        // Subsequent batch route lookup must NOT treat dir0 as a complete route hit; it must fetch both directions.
+        val all = repo.getRoutePatterns(setOf("HSL:1007")).getOrThrow().getValue("HSL:1007")
+        assertEquals(setOf(dir0.code, dir1.code), all.map { it.code }.toSet())
+        assertEquals(listOf(setOf("HSL:1007")), remote.batchRequests)
+    }
+
+    @Test
+    fun partialLruEvictionInvalidatesRouteCompletenessAndTriggersRefetch() = runTest {
+        val dir0 = NetworkRoutePattern(
+            code = "HSL:1007:0:01",
+            route = RouteSummary("HSL:1007", "7", mode = TransitMode.TRAM, gtfsRouteType = 0),
+            directionId = 0,
+            headsign = "Meilahti",
+            geometry = listOf(GeoPoint(60.17, 24.94)),
+            stops = emptyList(),
+        )
+        val dir1 = dir0.copy(code = "HSL:1007:1:01", directionId = 1, headsign = "Länsiterminaali")
+        val remote = RecordingRoutePatternRemoteSource(
+            byRoute = mapOf("HSL:1007" to listOf(dir0, dir1)),
+        )
+        val repo = DefaultRoutePatternRepository(
+            remoteSource = remote,
+            apiCache = database.routePatterns,
+            clock = FakeClock(now = { 10_000_000L }),
+            diagnostics = FakeDiagnostics(),
+            dispatcher = Dispatchers.Unconfined,
+        )
+
+        repo.getRoutePatterns(setOf("HSL:1007")).getOrThrow()
+        assertEquals(1, remote.batchRequests.size)
+
+        // Simulate LRU eviction of one direction row from route_pattern_cache.
+        database.execute("DELETE FROM route_pattern_cache WHERE patternCode = 'HSL:1007:1:01'")
+
+        val reloaded = repo.getRoutePatterns(setOf("HSL:1007")).getOrThrow().getValue("HSL:1007")
+        assertEquals(2, remote.batchRequests.size)
+        assertEquals(setOf(dir0.code, dir1.code), reloaded.map { it.code }.toSet())
+    }
+
+    @Test
+    fun forceRefreshRemovesRetiredPatternsForRoute() = runTest {
+        val oldDir = NetworkRoutePattern(
+            code = "HSL:1007:0:OLD",
+            route = RouteSummary("HSL:1007", "7", mode = TransitMode.TRAM, gtfsRouteType = 0),
+            directionId = 0,
+            headsign = "Old Terminus",
+            geometry = listOf(GeoPoint(60.17, 24.94)),
+            stops = emptyList(),
+        )
+        val newDir = oldDir.copy(code = "HSL:1007:0:NEW", headsign = "New Terminus")
+        val byRoute = mutableMapOf("HSL:1007" to listOf(oldDir))
+        val remote = RecordingRoutePatternRemoteSource(byRoute = byRoute)
+        val repo = DefaultRoutePatternRepository(
+            remoteSource = remote,
+            apiCache = database.routePatterns,
+            clock = FakeClock(now = { 10_000_000L }),
+            diagnostics = FakeDiagnostics(),
+            dispatcher = Dispatchers.Unconfined,
+        )
+
+        assertEquals(
+            listOf("HSL:1007:0:OLD"),
+            repo.getRoutePatterns(setOf("HSL:1007")).getOrThrow()["HSL:1007"]?.map {
+                it.code
+            },
+        )
+
+        // Digitransit retires OLD and serves only NEW; forceRefresh must delete OLD from Room.
+        byRoute["HSL:1007"] = listOf(newDir)
+        val refreshed = repo.getRoutePatterns(setOf("HSL:1007"), forceRefresh = true).getOrThrow()
+        assertEquals(listOf("HSL:1007:0:NEW"), refreshed["HSL:1007"]?.map { it.code })
+        assertEquals(1, database.rows("route_pattern_cache").size)
+    }
 }
 
 private class RecordingRoutePatternRemoteSource(

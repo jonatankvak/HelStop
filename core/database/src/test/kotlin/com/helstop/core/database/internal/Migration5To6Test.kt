@@ -12,7 +12,7 @@ class Migration5To6Test {
 
     @Test
     fun addsOnlyViewportAndRoutePatternCacheTables() {
-        val addedTables = setOf(TILES, TILE_ITEMS, PATTERNS)
+        val addedTables = setOf(TILES, TILE_ITEMS, PATTERNS, ROUTE_FETCHES)
         assertEquals(before, after - addedTables)
         assertEquals(
             addedTables.flatMap { after.getValue(it) }.toSet(),
@@ -37,6 +37,7 @@ class Migration5To6Test {
             assertEquals(0, db.count(TILES))
             assertEquals(0, db.count(TILE_ITEMS))
             assertEquals(0, db.count(PATTERNS))
+            assertEquals(0, db.count(ROUTE_FETCHES))
         }
     }
 
@@ -49,5 +50,6 @@ class Migration5To6Test {
         const val TILES = "viewport_transit_cache_tiles"
         const val TILE_ITEMS = "viewport_transit_cache_items"
         const val PATTERNS = "route_pattern_cache"
+        const val ROUTE_FETCHES = "route_pattern_route_fetches"
     }
 }

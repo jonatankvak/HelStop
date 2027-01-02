@@ -10,6 +10,9 @@ import com.helstop.core.network.NetworkFailure
 import com.helstop.core.network.di.DigitransitApiKey
 import com.helstop.core.network.digitransit.generated.RoutePatternByCodeQuery
 import com.helstop.core.network.digitransit.generated.RoutePatternsByRouteIdsQuery
+import com.helstop.core.network.digitransit.generated.fragment.PatternDetailFields
+import com.helstop.core.network.digitransit.generated.fragment.PatternStopFields
+import com.helstop.core.network.digitransit.generated.fragment.RouteSummaryFields
 import com.helstop.core.network.queryData
 import com.helstop.core.network.requireGeoPoint
 import com.helstop.core.network.requireLocationKind
@@ -42,43 +45,46 @@ class ApolloRoutePatternRemoteSource @Inject constructor(
 
 internal fun RoutePatternsByRouteIdsQuery.Data.toNetworkRoutePatterns(): List<NetworkRoutePattern> {
     val routeList = routes ?: throw NetworkFailure.InvalidPayload("data.routes")
-    return routeList.flatMapIndexed { routeIndex, route ->
-        if (route == null) return@flatMapIndexed emptyList()
-        val routeField = "routes[$routeIndex]"
-        val summary = route.toRouteSummary(routeField)
-        route.patterns.orEmpty().mapIndexedNotNull { patternIndex, pattern ->
-            pattern?.toNetworkRoutePattern(
-                route = summary,
-                field = "$routeField.patterns[$patternIndex]",
-            )
+    var candidatePatterns = 0
+    val parsed = buildList {
+        routeList.forEachIndexed { routeIndex, route ->
+            if (route == null) return@forEachIndexed
+            val routeField = "routes[$routeIndex]"
+            val summary = try {
+                route.routeSummaryFields.toRouteSummary(routeField)
+            } catch (_: NetworkFailure.InvalidPayload) {
+                candidatePatterns += route.patterns.orEmpty().count { it != null }
+                return@forEachIndexed
+            }
+            route.patterns.orEmpty().forEachIndexed { patternIndex, pattern ->
+                if (pattern == null) return@forEachIndexed
+                candidatePatterns++
+                try {
+                    add(
+                        pattern.patternDetailFields.toNetworkRoutePattern(
+                            route = summary,
+                            field = "$routeField.patterns[$patternIndex]",
+                        ),
+                    )
+                } catch (_: NetworkFailure.InvalidPayload) {
+                    // Isolate one malformed pattern/polyline so the rest of the batch succeeds.
+                }
+            }
         }
     }
+    if (candidatePatterns > 0 && parsed.isEmpty()) {
+        throw NetworkFailure.InvalidPayload("data.routes")
+    }
+    return parsed
 }
 
 internal fun RoutePatternByCodeQuery.Data.toNetworkRoutePattern(): NetworkRoutePattern? {
     val p = pattern ?: return null
-    val summary = RouteSummary(
-        id = p.route.gtfsId.requireNotBlank("pattern.route.gtfsId"),
-        shortName = p.route.shortName?.takeIf(String::isNotBlank)
-            ?: p.route.longName?.takeIf(String::isNotBlank)
-            ?: p.route.gtfsId,
-        longName = p.route.longName?.takeIf(String::isNotBlank),
-        mode = p.route.mode.toTransitMode(),
-        gtfsRouteType = p.route.type,
-    )
-    return NetworkRoutePattern(
-        code = p.code.requireNotBlank("pattern.code"),
-        route = summary,
-        directionId = p.directionId,
-        headsign = p.headsign?.takeIf(String::isNotBlank),
-        geometry = decodePatternGeometry(p.patternGeometry?.points, "pattern.patternGeometry.points"),
-        stops = p.stops.orEmpty().mapIndexedNotNull { index, stop ->
-            stop.toNetworkPatternStopOrNull("pattern.stops[$index]")
-        },
-    )
+    val summary = p.route.routeSummaryFields.toRouteSummary("pattern.route")
+    return p.patternDetailFields.toNetworkRoutePattern(route = summary, field = "pattern")
 }
 
-private fun RoutePatternsByRouteIdsQuery.Route.toRouteSummary(field: String): RouteSummary {
+private fun RouteSummaryFields.toRouteSummary(field: String): RouteSummary {
     val id = gtfsId.requireNotBlank("$field.gtfsId")
     return RouteSummary(
         id = id,
@@ -91,52 +97,26 @@ private fun RoutePatternsByRouteIdsQuery.Route.toRouteSummary(field: String): Ro
     )
 }
 
-private fun RoutePatternsByRouteIdsQuery.Pattern.toNetworkRoutePattern(
+private fun PatternDetailFields.toNetworkRoutePattern(
     route: RouteSummary,
     field: String,
-): NetworkRoutePattern? {
-    val validCode = code.takeUnless(String::isBlank) ?: return null
-    return NetworkRoutePattern(
-        code = validCode,
-        route = route,
-        directionId = directionId,
-        headsign = headsign?.takeIf(String::isNotBlank),
-        geometry = decodePatternGeometry(patternGeometry?.points, "$field.patternGeometry.points"),
-        stops = stops.orEmpty().mapIndexedNotNull { index, stop ->
-            stop.toNetworkPatternStopOrNull("$field.stops[$index]")
-        },
-    )
-}
+): NetworkRoutePattern = NetworkRoutePattern(
+    code = code.requireNotBlank("$field.code"),
+    route = route,
+    directionId = directionId,
+    headsign = headsign?.takeIf(String::isNotBlank),
+    geometry = decodePatternGeometry(patternGeometry?.points, "$field.patternGeometry.points"),
+    stops = stops.orEmpty().mapIndexedNotNull { index, stop ->
+        stop.patternStopFields.toNetworkPatternStopOrNull("$field.stops[$index]")
+    },
+)
 
 private fun decodePatternGeometry(encoded: String?, field: String): List<GeoPoint> {
     if (encoded.isNullOrBlank()) return emptyList()
     return decodeEncodedPolyline(encoded) ?: throw NetworkFailure.InvalidPayload(field)
 }
 
-private fun RoutePatternsByRouteIdsQuery.Stop.toNetworkPatternStopOrNull(field: String): NetworkPatternStop? = try {
-    NetworkPatternStop(
-        location = TransitLocation(
-            id = gtfsId.requireNotBlank("$field.gtfsId"),
-            name = name.requireNotBlank("$field.name"),
-            position = requireGeoPoint(lat, lon, "$field.lat/lon"),
-            kind = locationType.requireLocationKind("$field.locationType"),
-            modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toTransitMode() },
-        ),
-        parentStation = parentStation?.let { parent ->
-            TransitLocation(
-                id = parent.gtfsId.requireNotBlank("$field.parentStation.gtfsId"),
-                name = parent.name.requireNotBlank("$field.parentStation.name"),
-                position = requireGeoPoint(parent.lat, parent.lon, "$field.parentStation.lat/lon"),
-                kind = TransitLocationKind.STATION,
-                modes = parent.routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toTransitMode() },
-            )
-        },
-    )
-} catch (_: NetworkFailure.InvalidPayload) {
-    null
-}
-
-private fun RoutePatternByCodeQuery.Stop.toNetworkPatternStopOrNull(field: String): NetworkPatternStop? = try {
+private fun PatternStopFields.toNetworkPatternStopOrNull(field: String): NetworkPatternStop? = try {
     NetworkPatternStop(
         location = TransitLocation(
             id = gtfsId.requireNotBlank("$field.gtfsId"),

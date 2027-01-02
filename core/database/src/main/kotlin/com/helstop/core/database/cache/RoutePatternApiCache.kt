@@ -7,16 +7,35 @@ interface RoutePatternApiCache {
         accessedAtEpochMillis: Long,
     ): CachedRoutePattern?
 
-    /** Returns cached non-expired patterns grouped by `routeId`, updating their LRU timestamps. */
-    suspend fun getPatternsForRoutes(
+    /**
+     * Returns only routes that have a valid, non-expired route-level fetch record AND all expected
+     * pattern rows still present in cache (i.e. neither single-pattern partial entries nor
+     * partially LRU-evicted routes are returned as complete).
+     */
+    suspend fun getCompleteRoutes(
         routeIds: Set<String>,
         minFetchedAtEpochMillis: Long,
         accessedAtEpochMillis: Long,
-    ): Map<String, List<CachedRoutePattern>>
+    ): Map<String, CachedRoutePatternsForRoute>
 
-    /** Upserts [patterns] and prunes expired entries and entries beyond [maxPatterns] by LRU order. */
+    /**
+     * Upserts individual [patterns] (for single-pattern lookups) without marking their parent
+     * routes as completely fetched, then prunes expired/LRU entries.
+     */
     suspend fun putPatterns(
         patterns: List<CachedRoutePattern>,
+        minFetchedAtEpochMillis: Long,
+        maxPatterns: Int,
+    )
+
+    /**
+     * Atomically replaces all cached patterns for [routeIds] (removing retired variants), records
+     * route-level fetch completeness at [fetchedAtEpochMillis], and prunes expired/LRU entries.
+     */
+    suspend fun replaceRoutes(
+        routeIds: Set<String>,
+        patterns: List<CachedRoutePattern>,
+        fetchedAtEpochMillis: Long,
         minFetchedAtEpochMillis: Long,
         maxPatterns: Int,
     )

@@ -10,6 +10,7 @@ import com.helstop.core.database.cache.internal.NearbyTransitCacheDao
 import com.helstop.core.database.cache.internal.NearbyTransitCacheItemEntity
 import com.helstop.core.database.cache.internal.RoutePatternCacheDao
 import com.helstop.core.database.cache.internal.RoutePatternCacheEntity
+import com.helstop.core.database.cache.internal.RoutePatternRouteFetchEntity
 import com.helstop.core.database.cache.internal.ViewportTransitCacheDao
 import com.helstop.core.database.cache.internal.ViewportTransitCacheItemEntity
 import com.helstop.core.database.cache.internal.ViewportTransitCacheTileEntity
@@ -45,6 +46,7 @@ import com.helstop.core.database.ongoing.internal.OngoingJourneyTripEntity
         ViewportTransitCacheTileEntity::class,
         ViewportTransitCacheItemEntity::class,
         RoutePatternCacheEntity::class,
+        RoutePatternRouteFetchEntity::class,
     ],
     version = HelStopRoomDatabase.VERSION,
     exportSchema = true,

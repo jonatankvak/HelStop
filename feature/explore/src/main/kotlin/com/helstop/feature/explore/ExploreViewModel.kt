@@ -332,7 +332,7 @@ private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiSt
     stops = previousStops.updated(
         visibleItems = area.visibleItems,
         userPosition = area.location.userPosition,
-        sortOrigin = area.location.userPosition ?: area.mapCenter,
+        sortOrigin = area.mapCenter,
         discoveryTimes = progressionState.discoveryTimes,
         passedStops = ongoingJourney?.passedStops().orEmpty(),
     ),
@@ -385,6 +385,7 @@ private fun ExploreArea.toCurrentTerritory(progression: PlayerProgression): Expl
     val progress = progression.territoryProgress.firstOrNull { it.territory.id == territory?.id }
     val claimCount = progress?.claimCount ?: territory?.claimDiscoveryCount ?: 0
     val fallbackName = when {
+        viewport != null && !isMapInServiceArea -> ExploreUiState.OutsideHslAreaLabel
         viewport != null -> ExploreUiState.HslServiceAreaFallbackName
         location.userPosition == null -> ExploreUiState.DefaultTerritoryName
         else -> ExploreUiState.HslServiceAreaFallbackName

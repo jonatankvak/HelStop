@@ -6,6 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 
+internal data class CompleteRoutePatternsSnapshot(
+    val fetches: List<RoutePatternRouteFetchEntity>,
+    val patterns: List<RoutePatternCacheEntity>,
+)
+
+// Single Room @Dao owns both route_pattern_cache and route_pattern_route_fetches so multi-table
+// read/evict/replace operations run atomically inside @Transaction methods.
+@Suppress("TooManyFunctions")
 @Dao
 internal interface RoutePatternCacheDao {
     @Query("SELECT * FROM route_pattern_cache WHERE patternCode = :patternCode")
@@ -13,6 +21,9 @@ internal interface RoutePatternCacheDao {
 
     @Query("SELECT * FROM route_pattern_cache WHERE routeId IN (:routeIds)")
     suspend fun getByRouteIds(routeIds: List<String>): List<RoutePatternCacheEntity>
+
+    @Query("SELECT * FROM route_pattern_route_fetches WHERE routeId IN (:routeIds)")
+    suspend fun getRouteFetches(routeIds: List<String>): List<RoutePatternRouteFetchEntity>
 
     @Query(
         "UPDATE route_pattern_cache " +
@@ -24,22 +35,37 @@ internal interface RoutePatternCacheDao {
         accessedAtEpochMillis: Long,
     )
 
-    @Query("DELETE FROM route_pattern_cache WHERE patternCode IN (:patternCodes)")
-    suspend fun deletePatterns(patternCodes: List<String>)
-
-    @Query("DELETE FROM route_pattern_cache WHERE fetchedAtEpochMillis < :minFetchedAtEpochMillis")
-    suspend fun deleteExpiredPatterns(minFetchedAtEpochMillis: Long)
+    @Query("DELETE FROM route_pattern_cache WHERE routeId IN (:routeIds)")
+    suspend fun deletePatternsForRoutes(routeIds: List<String>)
 
     @Query(
-        "DELETE FROM route_pattern_cache WHERE patternCode NOT IN (" +
+        "DELETE FROM route_pattern_cache " +
+            "WHERE fetchedAtEpochMillis < :minFetchedAtEpochMillis " +
+            "OR patternCode NOT IN (" +
             "SELECT patternCode FROM route_pattern_cache " +
+            "WHERE fetchedAtEpochMillis >= :minFetchedAtEpochMillis " +
             "ORDER BY lastAccessedAtEpochMillis DESC, fetchedAtEpochMillis DESC, patternCode ASC " +
             "LIMIT :maxPatterns)",
     )
-    suspend fun trimToMaxPatterns(maxPatterns: Int)
+    suspend fun prunePatterns(
+        minFetchedAtEpochMillis: Long,
+        maxPatterns: Int,
+    )
+
+    @Query(
+        "DELETE FROM route_pattern_route_fetches " +
+            "WHERE fetchedAtEpochMillis < :minFetchedAtEpochMillis " +
+            "OR (SELECT COUNT(*) FROM route_pattern_cache " +
+            "WHERE route_pattern_cache.routeId = route_pattern_route_fetches.routeId) " +
+            "!= expectedPatternCount",
+    )
+    suspend fun pruneRouteFetches(minFetchedAtEpochMillis: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPatterns(patterns: List<RoutePatternCacheEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRouteFetches(fetches: List<RoutePatternRouteFetchEntity>)
 
     @Transaction
     suspend fun getOrEvictExpiredByCode(
@@ -49,7 +75,8 @@ internal interface RoutePatternCacheDao {
     ): RoutePatternCacheEntity? {
         val existing = getByCode(patternCode) ?: return null
         return if (existing.fetchedAtEpochMillis < minFetchedAtEpochMillis) {
-            deletePatterns(listOf(patternCode))
+            prunePatterns(minFetchedAtEpochMillis = minFetchedAtEpochMillis, maxPatterns = Int.MAX_VALUE)
+            pruneRouteFetches(minFetchedAtEpochMillis = minFetchedAtEpochMillis)
             null
         } else {
             touchPatterns(listOf(patternCode), accessedAtEpochMillis)
@@ -58,32 +85,40 @@ internal interface RoutePatternCacheDao {
     }
 
     @Transaction
-    suspend fun getOrEvictExpiredByRouteIds(
+    suspend fun getCompleteRoutesOrEvictExpired(
         routeIds: List<String>,
         minFetchedAtEpochMillis: Long,
         accessedAtEpochMillis: Long,
-    ): List<RoutePatternCacheEntity> {
-        val found = if (routeIds.isEmpty()) emptyList() else getByRouteIds(routeIds)
-        val (valid, expired) = found.partition { it.fetchedAtEpochMillis >= minFetchedAtEpochMillis }
-        if (expired.isNotEmpty()) {
-            deletePatterns(expired.map(RoutePatternCacheEntity::patternCode))
+    ): CompleteRoutePatternsSnapshot {
+        prunePatterns(minFetchedAtEpochMillis = minFetchedAtEpochMillis, maxPatterns = Int.MAX_VALUE)
+        pruneRouteFetches(minFetchedAtEpochMillis = minFetchedAtEpochMillis)
+        val fetches = if (routeIds.isEmpty()) emptyList() else getRouteFetches(routeIds)
+        val completeRouteIds = fetches.map(RoutePatternRouteFetchEntity::routeId)
+        val patterns = if (completeRouteIds.isEmpty()) emptyList() else getByRouteIds(completeRouteIds)
+        if (patterns.isNotEmpty()) {
+            touchPatterns(patterns.map(RoutePatternCacheEntity::patternCode), accessedAtEpochMillis)
         }
-        if (valid.isNotEmpty()) {
-            touchPatterns(valid.map(RoutePatternCacheEntity::patternCode), accessedAtEpochMillis)
-        }
-        return valid
+        return CompleteRoutePatternsSnapshot(fetches = fetches, patterns = patterns)
     }
 
     @Transaction
-    suspend fun upsertAndPrune(
+    suspend fun saveAndPrune(
+        replaceRouteIds: List<String>,
         patterns: List<RoutePatternCacheEntity>,
+        fetches: List<RoutePatternRouteFetchEntity>,
         minFetchedAtEpochMillis: Long,
         maxPatterns: Int,
     ) {
+        if (replaceRouteIds.isNotEmpty()) {
+            deletePatternsForRoutes(replaceRouteIds)
+        }
         if (patterns.isNotEmpty()) {
             upsertPatterns(patterns)
         }
-        deleteExpiredPatterns(minFetchedAtEpochMillis)
-        trimToMaxPatterns(maxPatterns)
+        if (fetches.isNotEmpty()) {
+            upsertRouteFetches(fetches)
+        }
+        prunePatterns(minFetchedAtEpochMillis = minFetchedAtEpochMillis, maxPatterns = maxPatterns)
+        pruneRouteFetches(minFetchedAtEpochMillis = minFetchedAtEpochMillis)
     }
 }

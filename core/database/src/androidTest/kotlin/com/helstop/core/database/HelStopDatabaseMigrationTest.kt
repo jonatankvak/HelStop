@@ -191,8 +191,18 @@ class HelStopDatabaseMigrationTest {
                 fetchedAtEpochMillis = 1_000L,
             )
             val routeCache = RoomRoutePatternApiCache(database.routePatternCacheDao())
-            routeCache.putPatterns(listOf(pattern), minFetchedAtEpochMillis = 0L, maxPatterns = 300)
+            routeCache.replaceRoutes(
+                routeIds = setOf("HSL:1007"),
+                patterns = listOf(pattern),
+                fetchedAtEpochMillis = 1_000L,
+                minFetchedAtEpochMillis = 0L,
+                maxPatterns = 300,
+            )
             assertEquals(pattern, routeCache.getPattern("HSL:1007:0:01", 0L, 2_000L))
+            assertEquals(
+                listOf(pattern),
+                routeCache.getCompleteRoutes(setOf("HSL:1007"), 0L, 2_000L)["HSL:1007"]?.patterns,
+            )
         } finally {
             database.close()
         }
