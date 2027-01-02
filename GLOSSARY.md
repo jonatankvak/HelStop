@@ -46,12 +46,20 @@ _Avoid_: Tracked vehicle, active vehicle
 One scheduled run of a route on one operating day, with all of its **Stops** in order. A **Ride** covers part of one.
 _Avoid_: Departure, run, journey
 
+**Route Pattern**:
+One directional path and ordered sequence of **Transit Locations** belonging to a single HSL transit route, run by one or more **Vehicle Trips**.
+_Avoid_: Route variant, line direction, route shape
+
 **City Preview**:
 Browsing the unlocked Explore map starting from central Helsinki when the player is physically outside the **HSL Service Area** or has no device location fix. Players can pan anywhere across the **HSL Service Area** to inspect **Transit Locations**, transit lines, and **Live Vehicles**, while recording a **Journey** still requires real GPS inside the **HSL Service Area**.
 _Avoid_: Remote mode, remote exploration, exploring remotely
 
+**Trunk Bus**:
+An HSL high-frequency regional bus line (runkolinja) displayed alongside **Metro**, **Commuter Rail**, Tram, and Ferry lines in the **Transit Hierarchy**.
+_Avoid_: Express bus, metro bus, orange bus
+
 **Transit Hierarchy**:
-The Explore map display order that keeps **Metro**, **Commuter Rail**, Tram, Ferry, and trunk bus lines visible at overview scale while revealing local bus lines only at street zoom, under the Bus filter, or on selection.
+The Explore map display order that keeps **Metro**, **Commuter Rail**, Tram, Ferry, and **Trunk Bus** lines visible at overview scale while revealing local bus lines only at street zoom, under the Bus filter, or on selection.
 _Avoid_: Line filter, clutter mode
 
 **Station Launchpad**:
